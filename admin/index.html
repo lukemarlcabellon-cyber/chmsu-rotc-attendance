@@ -217,17 +217,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
       </div>
       <div class="btns">
         <span id="userPill" class="user-pill" hidden></span>
-        <a class="btn" href="/scanner/">Open scanner</a>
-        <button id="btnRefresh">Refresh</button>
-        <button id="btnLogout">Sign out</button>
       </div>
-    </div>
-
-    <div class="tabs" role="tablist" aria-label="Admin sections">
-      <button type="button" class="on" data-tab="dash">Dashboard</button>
-      <button type="button" data-tab="cag">Cadets, Attendance &amp; Grades</button>
-      <button type="button" data-tab="site">Unit Site (Activities &amp; Org)</button>
-      <button type="button" data-tab="hybrid">Database &amp; Sync</button>
     </div>
 
     <!-- ===== TAB: DASHBOARD ===== -->
@@ -759,9 +749,17 @@ function syncPlatoonsFromGrades() {
       p.platoon = d;
       p._k = (p.id + ' ' + p.name + ' ' + p.platoon).toLowerCase();
       changed = true;
+    } else if (p.platoon && p.name && !byName.has(p.name.trim().toLowerCase())) {
+      byName.set(p.name.trim().toLowerCase(), p.platoon.trim());
     }
   });
+  let gChanged = false;
+  gradeRows.forEach((g) => {
+    const d = g.name ? byName.get(g.name.trim().toLowerCase()) : '';
+    if (d && !g.designation) { g.designation = d; gChanged = true; }
+  });
   if (changed) { updatePlatoonFilter(); render(); renderDashboard(); }
+  if (gChanged) renderGrades();
 }
 function render() {
   rows = people.filter((p) => p.id);
@@ -889,7 +887,7 @@ $('btnCsv').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   notify('Exported ' + list.length + ' cadet(s) to CSV.');
 };
-$('btnRefresh').onclick = () => run(async () => { await loadPeople(); await loadAttendance(); });
+if ($('btnRefresh')) $('btnRefresh').onclick = () => run(async () => { await loadPeople(); await loadAttendance(); });
 $('bDl').onclick = () => run(() => downloadMany(picked()));
 $('bDel').onclick = () => run(() => removeMany(picked()));
 $('bClear').onclick = () => { sel.clear(); render(); };
@@ -916,8 +914,12 @@ function toggleAdmDrawer(open) {
 if ($('admMenuBtn')) $('admMenuBtn').onclick = () => toggleAdmDrawer(true);
 if ($('admDrawerClose')) $('admDrawerClose').onclick = () => toggleAdmDrawer(false);
 if ($('admDrawerBg')) $('admDrawerBg').onclick = () => toggleAdmDrawer(false);
-if ($('admDrawerRefresh')) $('admDrawerRefresh').onclick = () => { toggleAdmDrawer(false); $('btnRefresh').click(); };
-if ($('admDrawerLogout')) $('admDrawerLogout').onclick = () => { toggleAdmDrawer(false); $('btnLogout').click(); };
+if ($('admDrawerRefresh')) $('admDrawerRefresh').onclick = () => { toggleAdmDrawer(false); run(async () => { await loadPeople(); await loadAttendance(); await loadGrades(gradeSem); }); };
+if ($('admDrawerLogout')) $('admDrawerLogout').onclick = async () => {
+  toggleAdmDrawer(false);
+  accessToken = ''; await sb.auth.signOut();
+  sel.clear(); $('userPill').hidden = true; $('app').hidden = true; $('login').hidden = false; showLoginErr('');
+};
 document.querySelectorAll('#admDrawer [data-nav-tab]').forEach((btn) => {
   btn.onclick = () => {
     switchAdminView(btn.dataset.navTab, btn.dataset.navSub || '');
@@ -1230,7 +1232,7 @@ $('btnGoogle').onclick = async () => {
   });
   if (error) { $('btnGoogle').disabled = false; showLoginErr(error.message); }
 };
-$('btnLogout').onclick = async () => {
+if ($('btnLogout')) $('btnLogout').onclick = async () => {
   accessToken = ''; await sb.auth.signOut();
   sel.clear(); $('userPill').hidden = true; $('app').hidden = true; $('login').hidden = false; showLoginErr('');
 };
@@ -1321,19 +1323,30 @@ function renderGrades() {
   const q = ($('gSearch')?.value || '').trim().toLowerCase();
   const gPl = $('gPlatoon') ? $('gPlatoon').value : '';
   const gSort = $('gSort') ? $('gSort').value : 'nr';
+  const byLowerName = new Map(people.map(p => [p.name.trim().toLowerCase(), p]));
+  const getDes = (r) => {
+    const pm = r.name ? byLowerName.get(r.name.trim().toLowerCase()) : null;
+    return (r.designation || (pm && pm.platoon) || '').trim();
+  };
   gradeFiltered = gradeRows.map((r, i) => ({ r, i })).filter(({ r }) => {
-    const des = (r.designation || '').trim();
+    const des = getDes(r);
     if (gPl === '__NONE__' && des) return false;
     if (gPl && gPl !== '__NONE__' && des.toLowerCase() !== gPl.toLowerCase()) return false;
     if (!q) return true;
-    return [r.nr, r.name, r.designation, r.course, r.gender].some(v => String(v || '').toLowerCase().includes(q));
+    return [r.nr, r.name, des, r.course, r.gender].some(v => String(v || '').toLowerCase().includes(q));
   });
   if (gSort === 'platoon') {
-    gradeFiltered.sort((a, b) => (a.r.designation || 'zzz').localeCompare(b.r.designation || 'zzz') || a.r.name.localeCompare(b.r.name));
+    gradeFiltered.sort((a, b) => (getDes(a.r) || 'zzz').localeCompare(getDes(b.r) || 'zzz') || a.r.name.localeCompare(b.r.name));
   } else if (gSort === 'name') {
     gradeFiltered.sort((a, b) => a.r.name.localeCompare(b.r.name));
   } else if (gSort === 'grade') {
     gradeFiltered.sort((a, b) => calcGradeRow(b.r).finalGrade - calcGradeRow(a.r).finalGrade);
+  } else {
+    gradeFiltered.sort((a, b) => {
+      const na = Number(a.r.nr), nb = Number(b.r.nr);
+      if (isFinite(na) && isFinite(nb) && a.r.nr !== '' && b.r.nr !== '') return na - nb;
+      return String(a.r.nr || '').localeCompare(String(b.r.nr || ''));
+    });
   }
   $('gCountLabel').textContent = `${gradeFiltered.length} of ${gradeRows.length} cadets (${gradeSem === '2nd' ? '2nd Sem' : '1st Sem'} · ${n} sessions)`;
 
@@ -1388,7 +1401,6 @@ function renderGrades() {
   }
 
   const plList = allPlatoonOptions();
-  const byLowerName = new Map(people.map(p => [p.name.trim().toLowerCase(), p]));
 
   gradeFiltered.forEach(({ r, i }) => {
     const c = calcGradeRow(r);
