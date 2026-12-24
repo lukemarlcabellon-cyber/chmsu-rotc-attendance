@@ -236,12 +236,6 @@
 
 <script src="/assets/brand.js"></script>
 <script>
-const FALLBACK_ACT = [
-  { title: 'CHMSU ROTC Unit Opening Formation & Orientation', event_date: 'Saturday Formation', summary: 'All Basic and Advance ROTC cadets report in prescribed uniform. Post unit highlights and photos from /admin/ -> Unit Site.', photo_url: '', fb_url: 'https://www.facebook.com/chmsurumainofficialpage' },
-  { title: 'Cadet QR Attendance & Bearing Inspection System Launch', event_date: 'Unit Advisory', summary: 'Download your personal QR ID card from the QR ID Portal before arriving at formation.', photo_url: '', fb_url: 'https://www.facebook.com/chmsurumainofficialpage' },
-  { title: 'Designated Platoon Assignments & Formation Areas', event_date: 'Announcement', summary: 'Check your company and platoon designation on the Designated Platoons page.', photo_url: '', fb_url: '' },
-  { title: 'Instructors & Corps of Cadets Leadership Roster', event_date: 'Unit Directory', summary: 'Meet the CHMSU ROTC Unit Instructors and Corps of Cadets officers.', photo_url: '', fb_url: '' }
-];
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 (async function () {
@@ -252,7 +246,12 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
     });
     if (res.ok) acts = await res.json();
   } catch (_) {}
-  if (!Array.isArray(acts) || !acts.length) acts = FALLBACK_ACT;
+
+  if (!Array.isArray(acts) || !acts.length) {
+    document.getElementById('featWrap').innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:14px">No activities posted yet. Unit Admin can publish activities from the Admin panel.</div>';
+    document.getElementById('moreWrap').innerHTML = '';
+    return;
+  }
 
   const imgHtml = (a, cls) => a.photo_url
     ? '<img class="' + cls + '" src="' + esc(a.photo_url) + '" alt="' + esc(a.title) + '">'

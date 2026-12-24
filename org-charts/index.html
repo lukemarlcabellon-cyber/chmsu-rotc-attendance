@@ -93,18 +93,14 @@
 
 <script src="/assets/brand.js"></script>
 <script>
-const FALLBACK = [
-  { chart: 'instructors', tier: 'top', role: 'Commandant', name: 'MAJ [Commandant Name] PA', sub: 'CHMSU ROTC Unit', photo_url: '' },
-  { chart: 'instructors', tier: 'staff', role: 'Assistant Commandant', name: 'CPT [Asst. Commandant] PA', sub: 'Operations & Training', photo_url: '' },
-  { chart: 'instructors', tier: 'staff', role: 'Chief Tactical NCO', name: 'MSG [Chief NCO] PA', sub: '605th CDC Representative', photo_url: '' },
-  { chart: 'corps', tier: 'top', role: 'Corps Commander', name: 'C/COL [Corps Commander]', sub: 'CHMSU Hard Corps Society', photo_url: '' },
-  { chart: 'corps', tier: 'staff', role: 'Corps Executive Officer', name: 'C/LTC [Corps XO]', sub: 'Internal Operations', photo_url: '' },
-  { chart: 'corps', tier: 'staff', role: 'S1 · Personnel & Admin', name: 'C/MAJ [S1 Officer]', sub: 'Roster & QR Records', photo_url: '' }
-];
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const initials = (name) => String(name || '?').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'RO';
 
 function renderChart(elId, nodes) {
+  if (!nodes.length) {
+    document.getElementById(elId).innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:14px">No positions published yet.</div>';
+    return;
+  }
   const tops = nodes.filter((n) => n.tier === 'top');
   const staff = nodes.filter((n) => n.tier !== 'top');
   const card = (n, isTop) => {
@@ -127,7 +123,7 @@ function renderChart(elId, nodes) {
     });
     if (res.ok) nodes = await res.json();
   } catch (_) {}
-  if (!Array.isArray(nodes) || !nodes.length) nodes = FALLBACK;
+  if (!Array.isArray(nodes)) nodes = [];
   renderChart('orgInstructors', nodes.filter((n) => n.chart === 'instructors'));
   renderChart('orgCorps', nodes.filter((n) => n.chart === 'corps'));
 })();

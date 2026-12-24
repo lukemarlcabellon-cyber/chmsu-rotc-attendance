@@ -84,10 +84,6 @@
 
 <script src="/assets/brand.js"></script>
 <script>
-const FALLBACK = [
-  { company: 'Alpha', name: '1st Platoon (Alpha)', leader: 'C/1LT [Sample Leader]', area: 'North Quadrangle', members: ['Sample Cadet 1', 'Sample Cadet 2', 'Sample Cadet 3'] },
-  { company: 'Bravo', name: '1st Platoon (Bravo)', leader: 'C/1LT [Sample Leader]', area: 'Center Field', members: ['Sample Cadet 4', 'Sample Cadet 5', 'Sample Cadet 6'] }
-];
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 (async function () {
@@ -98,7 +94,12 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
     });
     if (res.ok) platoons = await res.json();
   } catch (_) {}
-  if (!Array.isArray(platoons) || !platoons.length) platoons = FALLBACK;
+
+  if (!Array.isArray(platoons) || !platoons.length) {
+    document.getElementById('platoonTabs').innerHTML = '';
+    document.getElementById('platoonGrid').innerHTML = '<div class="empty">No platoons published yet. Unit Admin can add and save platoons in the Admin panel.</div>';
+    return;
+  }
 
   const companies = ['All'].concat(Array.from(new Set(platoons.map((p) => p.company || 'Other'))));
   let active = 'All';

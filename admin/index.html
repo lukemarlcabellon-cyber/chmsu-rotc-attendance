@@ -747,18 +747,6 @@ async function loadSiteData() {
   sitePlatoons = Array.isArray(d.platoons) ? d.platoons : [];
   siteOrg = Array.isArray(d.orgNodes) ? d.orgNodes : [];
   siteActivities = Array.isArray(d.activities) ? d.activities : [];
-  if (!siteActivities.length) {
-    siteActivities = [{ title: 'CHMSU ROTC Unit Formation & Orientation', event_date: 'Saturday Formation', summary: 'Report before 8:00 AM in prescribed uniform.', photo_url: '', fb_url: 'https://www.facebook.com/chmsurumainofficialpage' }];
-  }
-  if (!sitePlatoons.length) {
-    sitePlatoons = [{ company: 'Alpha', name: '1st Platoon (Alpha)', leader: 'C/1LT [Sample]', area: 'North Quadrangle', members: ['Sample Cadet 1', 'Sample Cadet 2'] }];
-  }
-  if (!siteOrg.length) {
-    siteOrg = [
-      { chart: 'instructors', tier: 'top', role: 'Commandant', name: 'MAJ [Commandant Name] PA', sub: 'CHMSU ROTC Unit', photo_url: '' },
-      { chart: 'corps', tier: 'top', role: 'Corps Commander', name: 'C/COL [Corps Commander]', sub: 'CHMSU Hard Corps Society', photo_url: '' }
-    ];
-  }
   renderSiteEditors();
 }
 function renderSiteEditors() {
