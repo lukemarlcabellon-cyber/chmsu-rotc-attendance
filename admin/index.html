@@ -47,6 +47,11 @@ td canvas{width:84px;height:auto;background:#fff;border-radius:8px;display:block
 td.actions{white-space:nowrap}td.actions button{padding:7px 10px;font-size:.85rem;margin-right:4px}
 tr:hover td{background:rgba(255,255,255,.04)}
 .empty{color:var(--muted);text-align:center;padding:20px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat small{display:block;color:var(--muted);font-size:.76rem;text-transform:uppercase;letter-spacing:.05em}
+.stat b{display:block;color:var(--gold);font-size:1.35rem;margin-top:2px}
+.stat.warn b{color:#fdba74}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:12px 18px;border-radius:var(--r);background:var(--in);color:#fff;max-width:92vw;display:none;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.5);border:2px solid #fff}
 #toast.warn{background:var(--warn)}#toast.err{background:var(--err)}
 #printSheet{display:none}
@@ -54,6 +59,7 @@ tr:hover td{background:rgba(255,255,255,.04)}
 #printSheet{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}#printSheet canvas{width:100%;height:auto;border:1px dashed #999;break-inside:avoid}}
 </style>
 <meta name="theme-color" content="#06210f">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306210f'/%3E%3Cpath d='M32 8L52 16v15c0 13-8.5 22.5-20 26C20.5 53.5 12 44 12 31V16z' fill='%23067a3e' stroke='%23f6c945' stroke-width='3'/%3E%3Cpolygon points='32,19 35.5,27 44,27.8 37.5,33.5 39.5,42 32,37.3 24.5,42 26.5,33.5 20,27.8 28.5,27' fill='%23f6c945'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bitter:wght@500;700&display=swap" rel="stylesheet">
@@ -67,6 +73,7 @@ tr:hover td{background:rgba(255,255,255,.04)}
     <h1>Attendance Admin</h1>
     <p class="hint">Enter the admin key (the <code>ADMIN_KEY</code> Script Property in your Apps Script project).</p>
     <div class="row"><input id="keyInput" type="password" placeholder="Admin key" autocomplete="current-password"></div>
+    <label class="chk" style="margin-top:10px;justify-content:center;cursor:pointer"><input type="checkbox" id="showAdminKey"> Show admin key</label>
     <div class="row"><button id="btnLogin" class="primary">Sign in</button></div>
     <p id="cfgWarn" class="hint" style="color:#fca5a5;display:none;">Set <code>API_URL</code> at the top of this file's script first.</p>
   </div>
@@ -79,6 +86,7 @@ tr:hover td{background:rgba(255,255,255,.04)}
         <a class="btn" href="/scanner/">Open scanner</a>
         <button id="btnSync" title="Fill missing IDs and QR codes for rows typed directly in the sheet">Sync sheet</button>
         <button id="btnPrint" title="Prints the selected people, or everyone matching the search">Print QR cards</button>
+        <button id="btnCsv" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
         <button id="btnRefresh">Refresh</button>
         <button id="btnLogout">Sign out</button>
       </div>
@@ -95,6 +103,12 @@ tr:hover td{background:rgba(255,255,255,.04)}
     </div>
 
     <div class="panel">
+      <div class="stats" id="stats">
+        <div class="stat"><small>Total Cadets</small><b id="stTotal">0</b></div>
+        <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
+        <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
+        <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
+      </div>
       <div class="row" style="margin-top:0">
         <h2 class="grow" style="margin:0">People <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
         <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
@@ -228,10 +242,13 @@ function render() {
   const year = new Date().getFullYear(); let max = 0;
   people.forEach((p) => { const m = new RegExp('^' + year + '-(\\d+)$').exec(p.id); if (m) max = Math.max(max, +m[1]); });
   $('idExample').textContent = year + '-' + String(max + 1).padStart(4, '0');
+  const miss = people.filter((p) => !p.id).length;
+  $('stTotal').textContent = people.length; $('stShown').textContent = rows.length; $('stMiss').textContent = miss;
+  $('stMissBox').classList.toggle('warn', miss > 0);
   bar();
 }
 function bar() {
-  $('bulk').hidden = !sel.size; $('selN').textContent = sel.size;
+  $('bulk').hidden = !sel.size; $('selN').textContent = sel.size; $('stSel').textContent = sel.size;
   $('pickAll').checked = rows.length > 0 && rows.every((p) => sel.has(p.id));
 }
 $('search').addEventListener('input', debounce(() => { shown = PAGE; render(); }, 150));
@@ -324,6 +341,17 @@ $('btnSync').onclick = () => run(async () => {
   await loadPeople();
 });
 $('btnPrint').onclick = printCards; $('bPrint').onclick = printCards;
+$('btnCsv').onclick = () => {
+  const list = rows.length ? rows : people;
+  if (!list.length) return notify('Nothing to export.', 'warn');
+  const csvEsc = (v) => '"' + String(v || '').replace(/"/g, '""') + '"';
+  const csv = 'ID,Name\r\n' + list.map((p) => csvEsc(p.id) + ',' + csvEsc(p.name)).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'CHMSU_ROTC_Roster_' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  notify('Exported ' + list.length + ' cadet(s) to CSV.');
+};
 $('btnRefresh').onclick = () => run(loadPeople);
 $('bDl').onclick = () => run(() => downloadMany(picked()));
 $('bDel').onclick = () => run(() => removeMany(picked()));
@@ -345,6 +373,7 @@ $('btnLogout').onclick = () => {
   sel.clear(); $('app').hidden = true; $('login').hidden = false; $('keyInput').value = '';
 };
 $('btnLogin').onclick = () => $('keyInput').value && login($('keyInput').value);
+$('showAdminKey').onchange = (e) => { $('keyInput').type = e.target.checked ? 'text' : 'password'; };
 $('keyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); });
 
 if (API_URL.startsWith('PASTE_')) $('cfgWarn').style.display = 'block';

@@ -34,8 +34,10 @@ button.primary{background:var(--gold);border-color:var(--gold);color:#10281a}but
 #date{color:var(--muted)}
 .two{display:grid;gap:16px}@media(min-width:900px){.two{grid-template-columns:1.1fr 1fr;align-items:start}}
 #reader{width:100%;border-radius:var(--r);overflow:hidden;background:#000;border:3px solid var(--gold);box-shadow:0 10px 30px rgba(0,0,0,.5)}
-.controls{display:flex;gap:8px;margin-top:12px}.controls button{flex:1}
-#result{padding:22px;border-radius:var(--r);background:rgba(13,49,24,.92);border:2px solid var(--line);text-align:center;min-height:140px;display:flex;flex-direction:column;justify-content:center;transition:background .25s}
+.controls{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.controls button{flex:1;min-width:120px}
+#result{padding:22px;border-radius:var(--r);background:rgba(13,49,24,.92);border:2px solid var(--line);text-align:center;min-height:140px;display:flex;flex-direction:column;justify-content:center;transition:background .25s,transform .15s}
+#result.pop{animation:pop .22s ease-out}
+@keyframes pop{0%{transform:scale(.97)}50%{transform:scale(1.015)}100%{transform:scale(1)}}
 #result .title{font-size:1.5rem;font-weight:700;margin-bottom:4px}#result .sub{color:var(--muted)}
 #result.ok-in{background:var(--in);border-color:#fff}#result.ok-out{background:var(--out);border-color:#fff}
 #result.warn{background:var(--warn);border-color:#fff}#result.err{background:var(--err);border-color:#fff}
@@ -54,6 +56,7 @@ body[data-mode=OUT] #reader{border-color:var(--out)}
 #pin:focus{border-color:var(--gold);outline:0}#lockMsg{color:#fdba74;min-height:1.5em;margin:10px 0}#btnUnlock{width:100%}.pwshow{display:flex;gap:8px;align-items:center;justify-content:center;margin:10px 0 0;color:var(--muted);font-size:.9rem;cursor:pointer}
 </style>
 <meta name="theme-color" content="#06210f">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306210f'/%3E%3Cpath d='M32 8L52 16v15c0 13-8.5 22.5-20 26C20.5 53.5 12 44 12 31V16z' fill='%23067a3e' stroke='%23f6c945' stroke-width='3'/%3E%3Cpolygon points='32,19 35.5,27 44,27.8 37.5,33.5 39.5,42 32,37.3 24.5,42 26.5,33.5 20,27.8 28.5,27' fill='%23f6c945'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bitter:wght@500;700&display=swap" rel="stylesheet">
@@ -72,7 +75,7 @@ body[data-mode=OUT] #reader{border-color:var(--out)}
       <div class="legend" id="legend">After each Time-In scan, pick the bearing score on the result card. Late arrivals are scored 3 automatically.</div>
       <div class="banner" id="configBanner">Set <code>API_URL</code> in the script section of this file to your Apps Script Web App URL.</div>
       <div id="reader"></div>
-      <div class="controls"><button id="btnSwitch">Switch camera</button><button id="btnSound">Sound: ON</button><button id="btnLock">Lock</button></div>
+      <div class="controls"><button id="btnSwitch">Switch camera</button><button id="btnSound">Sound: ON</button><button id="btnWake" title="Keep station screen awake">Awake: Auto</button><button id="btnLock">Lock</button></div>
     </section>
     <section>
       <div id="result" role="status" aria-live="polite"><div class="title">Ready to scan</div><div class="sub">Show your QR code to the camera</div></div>
@@ -107,7 +110,7 @@ const OUT_OPENS = '11:00';            // Time-Out opens at this time (24h, Manil
 // ===============================================================
 
 const $ = (id) => document.getElementById(id);
-let soundOn = true, busy = false, cameras = [], camIndex = 0, resetTimer = null, mode = 'IN', token = '';
+let soundOn = true, busy = false, cameras = [], camIndex = 0, resetTimer = null, mode = 'IN', token = '', wakeLock = null;
 const seen = new Map();               // code -> last scan time (per-code cooldown, so a queue of different cadets is never blocked)
 const scanner = new Html5Qrcode('reader', { verbose: false });
 
@@ -122,8 +125,20 @@ function net() { const n = $('net'); n.textContent = navigator.onLine ? 'Online'
 addEventListener('online', net); addEventListener('offline', net); net();
 
 // Keep the station screen awake while scanning
-async function keepAwake() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (_) {} }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+function setWakeText(txt) { const b = $('btnWake'); if (b) b.textContent = txt; }
+async function keepAwake() {
+  if (!('wakeLock' in navigator)) return setWakeText('Awake: N/A');
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    setWakeText('Awake: ON');
+    wakeLock.addEventListener('release', () => setWakeText('Awake: OFF'));
+  } catch (_) { setWakeText('Awake: OFF'); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) keepAwake(); });
+$('btnWake').addEventListener('click', keepAwake);
+
+// Haptic feedback for mobile scanners (no-op on unsupported browsers)
+function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {} }
 
 // ---------- Audio feedback (no files needed) ----------
 let audioCtx;
@@ -154,6 +169,8 @@ function speak(text) {
 function show(kind, title, sub, extra, ms) {
   const r = $('result');
   r.className = kind; r.innerHTML = '';
+  void r.offsetWidth;
+  if (kind) r.classList.add('pop');
   const t = document.createElement('div'); t.className = 'title'; t.textContent = title;
   const s = document.createElement('div'); s.className = 'sub'; s.textContent = sub || '';
   r.append(t, s); if (extra) r.append(extra);
@@ -238,23 +255,23 @@ function handleResponse(d) {
   if (d.code === 'UNAUTHORIZED') return lockScreen('Session expired. Enter the password again.');   // token missing, expired or never issued
   if (d.success && d.action === 'TIME_IN') {
     const late = /late/i.test(d.status || '');
-    (late ? sounds.warn : sounds.in)(); speak('Welcome ' + d.name);
+    (late ? sounds.warn : sounds.in)(); vibrate(late ? [80, 50, 80] : [60]); speak('Welcome ' + d.name);
     show(late ? 'warn' : 'ok-in', 'Welcome ' + d.name + '!', 'Time-In recorded at ' + d.time + ' (' + d.status + ')' + (d.score ? '. Score: ' + d.score : ''), scoreBox(d), late ? null : SCORE_MS);
     addLog((late ? 'LATE ' : 'IN   ') + d.name + ' @ ' + d.time);
   } else if (d.success && d.action === 'TIME_OUT') {
-    sounds.out(); speak('Goodbye ' + d.name);
+    sounds.out(); vibrate([60]); speak('Goodbye ' + d.name);
     show('ok-out', 'Goodbye ' + d.name + '!', 'Time-Out recorded at ' + d.time);
     addLog('OUT  ' + d.name + ' @ ' + d.time);
   } else if (['DUPLICATE', 'ALREADY_COMPLETE', 'ALREADY_TIMED_OUT', 'TOO_EARLY', 'NO_TIME_IN'].includes(d.code)) {
     // Another scanner (or an earlier scan) already saved this person - nothing was written twice.
-    sounds.warn();
+    sounds.warn(); vibrate([80, 50, 80]);
     show('warn', d.message, d.timeOut ? 'Time-In: ' + d.timeIn + '   Time-Out: ' + d.timeOut
          : d.timeIn ? 'Time-In: ' + d.timeIn + (d.score ? '   Score: ' + d.score : '') : (HINTS[d.code] || 'Already recorded. No need to scan again.'),
          d.code === 'ALREADY_COMPLETE' ? scoreBox(d) : null,
          d.code === 'ALREADY_COMPLETE' && !/late/i.test(d.status || '') ? SCORE_MS : null);
     addLog('SKIP ' + (d.name || d.id));
   } else {
-    sounds.err();
+    sounds.err(); vibrate([180]);
     show('err', d.message || 'Scan failed', HINTS[d.code] || d.code || '');
     addLog('FAIL ' + (d.code || 'unknown'));
   }

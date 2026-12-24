@@ -4,29 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06210f">
-<title>Cadet QR ID | CHMSU ROTC Unit</title>
+<title>CHMSU ROTC Unit | Cadet Portal &amp; QR ID</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306210f'/%3E%3Cpath d='M32 8L52 16v15c0 13-8.5 22.5-20 26C20.5 53.5 12 44 12 31V16z' fill='%23067a3e' stroke='%23f6c945' stroke-width='3'/%3E%3Cpolygon points='32,19 35.5,27 44,27.8 37.5,33.5 39.5,42 32,37.3 24.5,42 26.5,33.5 20,27.8 28.5,27' fill='%23f6c945'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Bitter:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root { --gold:#f6c945; --orange:#f58220; --leaf:#067a3e; --ink:#10281a; --muted:#b9cdbd; --line:rgba(255,255,255,.22); }
   * { box-sizing:border-box; }
-  html { scroll-padding-top:12px; }
+  html { scroll-padding-top:76px; scroll-behavior:smooth; }
   body { margin:0; min-height:100vh; font-family:Bitter, Georgia, serif; color:#fff; line-height:1.5;
          background:radial-gradient(900px 500px at 90% -5%, rgba(246,201,69,.17), transparent 60%),
                     linear-gradient(180deg,#06210f,#0b3d1d 60%,#1c4a12) fixed; }
   .bar { height:8px; background:linear-gradient(90deg,#000,var(--leaf) 45%,var(--gold) 80%,var(--orange)); }
   .shell { max-width:1080px; margin:0 auto; padding:18px 18px calc(48px + env(safe-area-inset-bottom)); }
 
+  .nav { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
   .brand { display:flex; align-items:center; gap:12px; }
-  .brand img { width:54px; height:54px; border-radius:50%; border:2px solid #fff; background:#fff; flex:none; }
+  .brand img { width:50px; height:50px; border-radius:50%; border:2px solid #fff; background:#fff; flex:none; }
   .brand .t { flex:1; min-width:0; }
   .brand .t b { display:block; font-size:.98rem; line-height:1.2; }
   .brand .t span { color:var(--muted); font-size:.82rem; }
+  .navlinks { display:flex; gap:6px; flex-wrap:wrap; }
+  .navlinks a { color:#fff; text-decoration:none; font-size:.88rem; font-weight:700; padding:7px 12px; border-radius:99px; border:1px solid var(--line); background:rgba(255,255,255,.06); transition:.15s; }
+  .navlinks a:hover, .navlinks a:focus-visible { border-color:var(--gold); color:var(--gold); outline:none; }
 
-  .grid { display:grid; gap:26px; margin-top:26px; }
+  .hero { margin-top:24px; padding:26px 22px; border-radius:20px; border:1.5px solid var(--line);
+          background:linear-gradient(135deg, rgba(246,201,69,.14), rgba(6,122,62,.22) 55%, rgba(0,0,0,.25));
+          display:grid; gap:16px; }
+  .hero-badge { display:inline-block; width:fit-content; padding:4px 12px; border-radius:99px; font-size:.76rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+                background:rgba(246,201,69,.18); color:var(--gold); border:1px solid rgba(246,201,69,.45); }
+  .hero h1 { margin:0; }
+  .hero p { margin:0; color:var(--muted); max-width:44rem; }
+  .hero-acts { display:flex; gap:10px; flex-wrap:wrap; margin-top:4px; }
+  .btn-cta { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 20px; border-radius:12px; font-weight:700; text-decoration:none;
+             background:var(--gold); color:var(--ink); border:2px solid var(--gold); }
+  .btn-ghost { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:0 18px; border-radius:12px; font-weight:700; text-decoration:none;
+               color:#fff; border:2px solid var(--line); background:rgba(255,255,255,.06); }
+  .btn-cta:hover, .btn-ghost:hover { border-color:var(--gold); }
+
+  .grid { display:grid; gap:26px; margin-top:34px; }
   h1 { font-family:"Alfa Slab One", Georgia, serif; font-weight:400; color:var(--gold); margin:0 0 10px;
-       font-size:clamp(2.1rem,7vw,3.5rem); line-height:1.05; text-shadow:3px 3px 0 #000; }
+       font-size:clamp(2rem,6vw,3.1rem); line-height:1.06; text-shadow:3px 3px 0 #000; }
+  h2 { font-family:"Alfa Slab One", Georgia, serif; font-weight:400; color:var(--gold); margin:0 0 8px;
+       font-size:clamp(1.45rem,4vw,2rem); line-height:1.15; text-shadow:2px 2px 0 #000; }
   .lead { margin:0 0 18px; color:var(--muted); max-width:34rem; }
 
   .steps { display:flex; gap:8px; flex-wrap:wrap; list-style:none; margin:0 0 18px; padding:0; counter-reset:s; }
@@ -46,9 +67,11 @@
   #clear { position:absolute; right:8px; top:50%; transform:translateY(-50%); width:36px; height:36px; border:0; border-radius:50%;
            background:#e5ece7; color:var(--ink); font-size:1.2rem; cursor:pointer; display:none; }
   #clear.show { display:block; }
-  #status { min-height:1.6em; margin:10px 2px 8px; color:var(--muted); font-size:.93rem; }
+  #status { min-height:1.6em; margin:10px 2px 8px; color:var(--muted); font-size:.93rem; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+  #status.busy::before { content:""; width:15px; height:15px; border:2.5px solid rgba(246,201,69,.3); border-top-color:var(--gold); border-radius:50%; animation:sp .7s linear infinite; display:inline-block; }
+  @keyframes sp { to { transform:rotate(360deg); } }
   #status.err { color:#ffb4a8; }
-  #status button { margin-left:8px; background:none; border:0; color:var(--gold); font:inherit; text-decoration:underline; cursor:pointer; }
+  #status button { margin-left:4px; background:rgba(246,201,69,.15); border:1px solid var(--gold); border-radius:8px; padding:4px 10px; color:var(--gold); font:700 .85rem Bitter, Georgia, serif; cursor:pointer; }
 
   #list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
   #list button { width:100%; text-align:left; padding:15px 16px; min-height:54px; font:700 1.02rem Bitter, Georgia, serif; color:#fff; cursor:pointer;
@@ -75,7 +98,32 @@
   #btnShare { background:transparent; color:#fff; border:2px solid #fff; }
   .acts button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
   .note { max-width:360px; margin:14px auto 0; color:var(--muted); font-size:.85rem; }
-  footer { text-align:center; color:var(--muted); font-size:.8rem; margin-top:40px; }
+
+  .sec { margin-top:54px; padding-top:34px; border-top:1px solid var(--line); }
+  .sec-lead { color:var(--muted); margin:0 0 20px; max-width:44rem; }
+  .cards { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); }
+  .card-box { background:rgba(255,255,255,.06); border:1.5px solid var(--line); border-radius:16px; padding:18px; }
+  .card-box .num { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--gold); color:var(--ink); font-weight:700; font-size:.9rem; margin-bottom:10px; }
+  .card-box h3 { margin:0 0 6px; font-size:1.05rem; color:#fff; }
+  .card-box p { margin:0; color:var(--muted); font-size:.9rem; }
+
+  .rules { display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); }
+  .rule { background:rgba(0,0,0,.22); border-left:4px solid var(--gold); border-radius:10px; padding:14px 16px; }
+  .rule b { display:block; color:#fff; margin-bottom:4px; }
+  .rule span { color:var(--muted); font-size:.9rem; }
+
+  .faq { display:grid; gap:10px; }
+  .faq details { background:rgba(255,255,255,.06); border:1.5px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .faq summary { font-weight:700; cursor:pointer; color:#fff; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .faq summary::-webkit-details-marker { display:none; }
+  .faq summary::after { content:"+"; color:var(--gold); font-size:1.25rem; line-height:1; }
+  .faq details[open] summary::after { content:"−"; }
+  .faq details p { margin:10px 0 0; color:var(--muted); font-size:.92rem; }
+
+  footer { text-align:center; color:var(--muted); font-size:.82rem; margin-top:52px; padding-top:22px; border-top:1px solid var(--line); }
+  footer .f-links { display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:8px; }
+  footer .f-links a { color:var(--gold); text-decoration:none; }
+  footer .f-links a:hover { text-decoration:underline; }
 
   @media (min-width:860px) {
     .shell { padding-top:26px; }
@@ -98,15 +146,33 @@
 <body>
 <div class="bar"></div>
 <div class="shell">
-  <div class="brand">
-    <img id="logoA" alt="CHMSU seal">
-    <div class="t"><b>CHMSU ROTC Unit</b><span>Carlos Hilado Memorial State University</span></div>
-    <img id="logoB" alt="ROTC Hard Corps Society seal">
-  </div>
+  <header class="nav">
+    <div class="brand">
+      <img id="logoA" alt="CHMSU seal">
+      <div class="t"><b>CHMSU ROTC Unit</b><span>605th CDC, 6RCDG, RESCOM, PA · Talisay City</span></div>
+      <img id="logoB" alt="ROTC Hard Corps Society seal">
+    </div>
+    <nav class="navlinks" aria-label="Page sections">
+      <a href="#qr-id">QR ID</a>
+      <a href="#how-it-works">How It Works</a>
+      <a href="#guidelines">Guidelines</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </header>
 
-  <div class="grid">
+  <section class="hero" aria-label="Unit overview">
+    <span class="hero-badge">Official Cadet Portal</span>
+    <h1>Carlos Hilado Memorial State University ROTC Unit</h1>
+    <p>Welcome, Cadets. Use this portal to download your personal QR Attendance ID and review formation check-in rules before Saturday training.</p>
+    <div class="hero-acts">
+      <a class="btn-cta" href="#qr-id">Get Your QR ID</a>
+      <a class="btn-ghost" href="#how-it-works">Read Attendance Rules</a>
+    </div>
+  </section>
+
+  <div class="grid" id="qr-id">
     <section>
-      <h1>Get your QR ID</h1>
+      <h2>Get your QR ID</h2>
       <p class="lead">Find your name, then save your card to your phone. Show it to the scanner for time-in and time-out.</p>
       <ol class="steps" id="steps"><li class="on">Type your name</li><li>Tap your name</li><li>Save your card</li></ol>
 
@@ -132,7 +198,66 @@
     </aside>
   </div>
 
-  <footer>CHMSU ROTC Unit, Talisay City, Negros Occidental</footer>
+  <section class="sec" id="how-it-works">
+    <h2>How Attendance Works</h2>
+    <p class="sec-lead">Follow these three steps every training day so your attendance and bearing score are recorded accurately.</p>
+    <div class="cards">
+      <article class="card-box">
+        <div class="num">1</div>
+        <h3>Save Your QR ID</h3>
+        <p>Search your name above and save your personal QR card as a JPEG to your phone gallery before arriving at formation.</p>
+      </article>
+      <article class="card-box">
+        <div class="num">2</div>
+        <h3>Time-In &amp; Bearing Score</h3>
+        <p>Present your QR ID at the scanner station. On-time cadets are graded for bearing (5 = Good bearing, 4 = Violation). Late arrivals automatically receive 3.</p>
+      </article>
+      <article class="card-box">
+        <div class="num">3</div>
+        <h3>Time-Out (11:00 AM+)</h3>
+        <p>Time-Out opens at 11:00 AM. Scan the same QR ID before dismissal to complete your attendance record for the day.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="guidelines">
+    <h2>Cadet Guidelines</h2>
+    <p class="sec-lead">Keep the check-in line moving smoothly by following these reminders.</p>
+    <div class="rules">
+      <div class="rule"><b>Save Offline First</b><span>Download your QR ID JPEG while you have Wi-Fi or data so you don't need internet at the formation ground.</span></div>
+      <div class="rule"><b>Turn Brightness Up</b><span>Maximize your phone screen brightness before stepping up to the scanner camera.</span></div>
+      <div class="rule"><b>Keep Your ID Personal</b><span>Your QR code is tied to your name and cadet ID. Do not share or lend your card to other cadets.</span></div>
+      <div class="rule"><b>Arrive Before Cut-off</b><span>Late arrivals are automatically logged by the system. Be in line early to avoid a Late status.</span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="faq">
+    <h2>Frequently Asked Questions</h2>
+    <div class="faq">
+      <details>
+        <summary>What if my name does not appear in the search?</summary>
+        <p>Try typing only your surname or first name. If you still do not appear, report to your platoon officer or company admin to have your name synced to the official roster.</p>
+      </details>
+      <details>
+        <summary>Can I print my QR ID or use a screenshot?</summary>
+        <p>Yes. As long as the QR code is clear, sharp, and uncropped, both a saved JPEG on your phone and a printed card will scan properly.</p>
+      </details>
+      <details>
+        <summary>Why did the scanner say "Too early" when I tried to Time Out?</summary>
+        <p>Time-Out is locked until 11:00 AM (Manila time). Wait until dismissal / Time-Out opens, then scan again.</p>
+      </details>
+    </div>
+  </section>
+
+  <footer>
+    <div><b>CHMSU ROTC Unit</b> · 605th Community Defense Center, 6RCDG, RESCOM, PA · Talisay City, Negros Occidental</div>
+    <div class="f-links">
+      <a href="#qr-id">QR ID</a>
+      <a href="#how-it-works">How It Works</a>
+      <a href="#guidelines">Guidelines</a>
+      <a href="#faq">FAQ</a>
+    </div>
+  </footer>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -162,8 +287,9 @@ let current = null, token = 0, timer, lastQ = '';
 function setStep(n) {
   [...$('steps').children].forEach((li, i) => { li.className = i + 1 < n ? 'done' : i + 1 === n ? 'on' : ''; });
 }
-function setStatus(msg, err, retry) {
-  const s = $('status'); s.textContent = msg; s.className = err ? 'err' : '';
+function setStatus(msg, err, retry, busy) {
+  const s = $('status'); s.textContent = msg;
+  s.className = (err ? 'err' : '') + (busy ? ' busy' : '');
   if (retry) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Try again'; b.onclick = () => search(lastQ); s.appendChild(b); }
 }
 
@@ -236,7 +362,7 @@ function highlight(btn, name, q) {
 }
 async function search(q) {
   const my = ++token; lastQ = q;
-  setStatus('Searching...'); setStep(1);
+  setStatus('Searching roster...', false, false, true); setStep(1);
   const list = $('list'); list.innerHTML = '<li class="sk"></li><li class="sk"></li><li class="sk"></li>';
   try {
     const res = await fetch(API_URL, {
