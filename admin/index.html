@@ -510,7 +510,6 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 // ======================== CONFIGURATION ========================
 const API_URL = 'https://script.google.com/macros/s/AKfycbyfLSkMLp22g6Rpw7zKJskTm7VAp0VJSIWLacMIBQ01L1Zn7og-LxXql5D_JwC5dozU8w/exec';   // same /exec URL used by index.html
@@ -2052,16 +2051,16 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
       setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), dVal, 'n', null, dataStyle('center', { fill: demFill(dVal), numFmt: '0' }));
     }
     setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`, dataStyle('center', { numFmt: '0' }));
-    setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`, dataStyle('center', { numFmt: '0.##' }));
+    setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`, dataStyle('center'));
     setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`, dataStyle('center', { numFmt: '0' }));
-    setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`, dataStyle('center', { numFmt: '0.##' }));
+    setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`, dataStyle('center'));
     setCell(ws1, `${colL(blankZ)}${r}`, '', 's', null, dataStyle('center'));
     const midVal = (row.midterm !== '' && row.midterm != null) ? Number(row.midterm) : '';
     const endVal = (row.endterm !== '' && row.endterm != null) ? Number(row.endterm) : '';
-    setCell(ws1, `${colL(midC)}${r}`, midVal, midVal !== '' ? 'n' : 's', null, dataStyle('center', { numFmt: '0.##' }));
-    setCell(ws1, `${colL(endC)}${r}`, endVal, endVal !== '' ? 'n' : 's', null, dataStyle('center', { numFmt: '0.##' }));
+    setCell(ws1, `${colL(midC)}${r}`, midVal, midVal !== '' ? 'n' : 's', null, dataStyle('center'));
+    setCell(ws1, `${colL(endC)}${r}`, endVal, endVal !== '' ? 'n' : 's', null, dataStyle('center'));
     const missingEnd = endVal === '' || Number(endVal) === 0;
-    setCell(ws1, `${colL(examAvgC)}${r}`, null, 'n', `(${colL(endC)}${r}/50)*0.4`, dataStyle('center', { numFmt: '0.##', ...(missingEnd && !isTemplate ? { fill: 'FF0000' } : {}) }));
+    setCell(ws1, `${colL(examAvgC)}${r}`, null, 'n', `(${colL(endC)}${r}/50)*0.4`, dataStyle('center', missingEnd && !isTemplate ? { fill: 'FF0000' } : {}));
     setCell(ws1, `${colL(gradeC)}${r}`, null, 'n', `ROUND((${colL(attAvgC)}${r} + ${colL(demAvgC)}${r} + ${colL(examAvgC)}${r}) * 100, 0)`, dataStyle('center', { bold: true, numFmt: '0' }));
   });
 
@@ -2082,10 +2081,10 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   ];
   ws1['!views'] = [{ state: 'frozen', xSplit: 5, ySplit: 3 }];
   const cols1 = [{ wch: 4.63 }, { wch: 37.63 }, { wch: 16.13 }, { wch: 10.63 }, { wch: 15 }];
+  for (let i = 0; i < n; i++) cols1.push({ wch: 7.5 });
+  cols1.push({ wch: 4.75 }, { wch: 4.5 });
   for (let i = 0; i < n; i++) cols1.push({ wch: 3.5 });
-  cols1.push({ wch: 4.75 }, { wch: 3.63 });
-  for (let i = 0; i < n; i++) cols1.push({ wch: 3.13 });
-  cols1.push({ wch: 5 }, { wch: 3.88 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 3.5 }, { wch: 6.75 });
+  cols1.push({ wch: 5 }, { wch: 4.5 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 4.5 }, { wch: 10 });
   ws1['!cols'] = cols1;
   const rows1 = [{ hpt: 15.75 }, { hpt: 20.25 }, { hpt: 55.5 }];
   for (let i = 0; i < sourceRows.length; i++) rows1.push({ hpt: 15.75 });
@@ -2151,26 +2150,7 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   XLSX.utils.book_append_sheet(wb, ws2, 'Summary & Audit');
   const suffix = isTemplate ? `_TEMPLATE_${semShort}.xlsx` : `_ATTENDANCE_DEMERIT_GRADES_${semShort}.xlsx`;
   const outName = `CHMSURU_${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')}${suffix}`;
-  if (typeof JSZip === 'undefined') {
-    XLSX.writeFile(wb, outName);
-  } else {
-    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    JSZip.loadAsync(out).then(async (zip) => {
-      const p = 'xl/worksheets/sheet1.xml';
-      let xml = await zip.file(p).async('string');
-      const rng = `${colL(attStartC)}4:${colL(attStartC + n - 1)}${Math.max(4, lastRow)}`;
-      const dv = `<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${rng}"><formula1>"TRUE,FALSE"</formula1></dataValidation></dataValidations>`;
-      if (xml.includes('<pageMargins')) xml = xml.replace('<pageMargins', dv + '<pageMargins');
-      else xml = xml.replace('</worksheet>', dv + '</worksheet>');
-      zip.file(p, xml);
-      const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = outName;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }).catch(() => XLSX.writeFile(wb, outName));
-  }
+  XLSX.writeFile(wb, outName);
   toast(isTemplate ? 'Downloaded Excel Template (Names & Attendance from Database)!' : 'Exported exact 2-sheet Excel workbook!');
 }
 </script>
