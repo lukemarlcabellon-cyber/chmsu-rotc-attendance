@@ -510,6 +510,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 // ======================== CONFIGURATION ========================
 const API_URL = 'https://script.google.com/macros/s/AKfycbyfLSkMLp22g6Rpw7zKJskTm7VAp0VJSIWLacMIBQ01L1Zn7og-LxXql5D_JwC5dozU8w/exec';   // same /exec URL used by index.html
@@ -1954,8 +1955,8 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     left: { style: 'thin', color: { rgb: '000000' } },
     right: { style: 'thin', color: { rgb: '000000' } }
   };
-  const baseFont = { name: 'Arial', sz: 10, color: { rgb: '000000' } };
-  const boldFont = { name: 'Arial', sz: 10, bold: true, color: { rgb: '000000' } };
+  const baseFont = { name: 'Arial', sz: 12, color: { rgb: '000000' } };
+  const boldFont = { name: 'Arial', sz: 12, bold: true, color: { rgb: '000000' } };
   const hdrStyle = (rot) => ({
     font: boldFont,
     border: thinBorder,
@@ -2006,7 +2007,7 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   }
 
   setCell(ws1, 'A1', `${semLabel} AY ${gradeAy}`, 's', null, {
-    font: { name: 'Arial', sz: 11, bold: true, color: { rgb: '000000' } },
+    font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '000000' } },
     border: thinBorder,
     alignment: { horizontal: 'center', vertical: 'center' }
   });
@@ -2042,15 +2043,15 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
 
     for (let k = 0; k < n; k++) {
       const checked = !!row.attendance[k];
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), checked ? '☑' : '☐', 's', null, {
-        font: { name: 'Arial', sz: 11, color: { rgb: '000000' } },
+      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), checked, 'b', null, {
+        font: { name: 'Arial', sz: 12, color: { rgb: '000000' } },
         border: thinBorder,
         alignment: { horizontal: 'center', vertical: 'center' }
       });
       const dVal = Number(row.demerit[k]) || 0;
       setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), dVal, 'n', null, dataStyle('center', { fill: demFill(dVal), numFmt: '0' }));
     }
-    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, "☑")`, dataStyle('center', { numFmt: '0' }));
+    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`, dataStyle('center', { numFmt: '0' }));
     setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`, dataStyle('center', { numFmt: '0.##' }));
     setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`, dataStyle('center', { numFmt: '0' }));
     setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`, dataStyle('center', { numFmt: '0.##' }));
@@ -2096,11 +2097,11 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     alignment: { horizontal: 'left', vertical: 'center' }
   });
   setCell(ws2, 'A2', `Automated cross-match of ${sourceRows.length} Talisay cadets across ${n} training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)`, 's', null, {
-    font: { name: 'Arial', sz: 10, italic: true, color: { rgb: '333333' } },
+    font: { name: 'Arial', sz: 12, italic: true, color: { rgb: '333333' } },
     alignment: { horizontal: 'left', vertical: 'center' }
   });
   const sumHdrStyle = {
-    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    font: { name: 'Arial', sz: 12, bold: true, color: { rgb: 'FFFFFF' } },
     fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
     border: thinBorder,
     alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
@@ -2116,7 +2117,7 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     setCell(ws2, `A${r}`, datesUsed[i] || '', 's', null, dataStyle('center', { fill: zebra }));
     setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's', null, dataStyle('left', { fill: zebra }));
     setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, "☑")`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
     setCell(ws2, `E${r}`, null, 'n', `D${r}/C${r}`, dataStyle('center', { fill: zebra, numFmt: '0.0%' }));
     setCell(ws2, `F${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 5)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
     setCell(ws2, `G${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 4)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
@@ -2149,7 +2150,27 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   XLSX.utils.book_append_sheet(wb, ws1, 'TALISAY (Cadets)');
   XLSX.utils.book_append_sheet(wb, ws2, 'Summary & Audit');
   const suffix = isTemplate ? `_TEMPLATE_${semShort}.xlsx` : `_ATTENDANCE_DEMERIT_GRADES_${semShort}.xlsx`;
-  XLSX.writeFile(wb, `CHMSURU_${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')}${suffix}`);
+  const outName = `CHMSURU_${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')}${suffix}`;
+  if (typeof JSZip === 'undefined') {
+    XLSX.writeFile(wb, outName);
+  } else {
+    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    JSZip.loadAsync(out).then(async (zip) => {
+      const p = 'xl/worksheets/sheet1.xml';
+      let xml = await zip.file(p).async('string');
+      const rng = `${colL(attStartC)}4:${colL(attStartC + n - 1)}${Math.max(4, lastRow)}`;
+      const dv = `<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${rng}"><formula1>"TRUE,FALSE"</formula1></dataValidation></dataValidations>`;
+      if (xml.includes('<pageMargins')) xml = xml.replace('<pageMargins', dv + '<pageMargins');
+      else xml = xml.replace('</worksheet>', dv + '</worksheet>');
+      zip.file(p, xml);
+      const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = outName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }).catch(() => XLSX.writeFile(wb, outName));
+  }
   toast(isTemplate ? 'Downloaded Excel Template (Names & Attendance from Database)!' : 'Exported exact 2-sheet Excel workbook!');
 }
 </script>
