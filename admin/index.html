@@ -32,8 +32,8 @@ button.primary{background:var(--gold);border-color:var(--gold);color:#10281a}but
 .panel{background:rgba(13,49,24,.92);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .btns,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row{margin-top:10px}.grow{flex:1;min-width:180px}
-input[type=text],input[type=password],textarea{width:100%;padding:12px;border-radius:12px;border:2px solid var(--line);background:rgba(0,0,0,.35);color:var(--text);font:1rem Bitter,Georgia,serif}
-input[type=text]:focus,input[type=password]:focus,textarea:focus{border-color:var(--gold);outline:0}
+input[type=text],input[type=email],input[type=password],textarea{width:100%;padding:12px;border-radius:12px;border:2px solid var(--line);background:rgba(0,0,0,.35);color:var(--text);font:1rem Bitter,Georgia,serif}
+input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,textarea:focus{border-color:var(--gold);outline:0}
 textarea{min-height:120px;resize:vertical}
 .hint{color:var(--muted);font-size:.85rem;margin-top:6px}
 #preview{font-size:.9rem;margin-top:8px;color:var(--muted)}#preview b{color:var(--text)}#preview .bad{color:#fdba74}
@@ -80,6 +80,7 @@ select:focus,input[type=date]:focus{border-color:var(--gold);outline:0}
 .ed-photo img{width:54px;height:54px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:rgba(0,0,0,.3)}
 .ed-photo input[type=file]{font-size:.82rem;color:var(--muted);max-width:220px}
 .login-shell{min-height:calc(100vh - 140px);display:grid;place-items:center;padding:24px 0}
+.login-shell[hidden]{display:none}
 .login-card{width:min(100%,440px);background:linear-gradient(160deg,rgba(13,49,24,.96),rgba(6,33,15,.98));border:2px solid var(--gold);border-radius:22px;padding:30px 26px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.55)}
 .login-badge{display:inline-block;padding:4px 12px;border-radius:99px;font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;background:rgba(246,201,69,.16);color:var(--gold);border:1px solid rgba(246,201,69,.45);margin-bottom:12px}
 .login-card h1{font-size:2rem;margin-bottom:8px}
