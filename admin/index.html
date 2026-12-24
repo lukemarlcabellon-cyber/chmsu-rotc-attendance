@@ -51,11 +51,43 @@ tr:hover td{background:rgba(255,255,255,.04)}
 .stat{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat small{display:block;color:var(--muted);font-size:.76rem;text-transform:uppercase;letter-spacing:.05em}
 .stat b{display:block;color:var(--gold);font-size:1.35rem;margin-top:2px}
-.stat.warn b{color:#fdba74}
+.stat.warn b{color:#fdba74}.stat.good b{color:#86efac}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tabs button{padding:10px 14px;border-radius:12px;font-size:.92rem}
+.tabs button.on{background:var(--gold);border-color:var(--gold);color:#10281a}
+.tab-pane[hidden]{display:none}
+.bars{display:grid;gap:10px}
+.bar-row{display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;font-size:.9rem}
+.bar-track{height:12px;border-radius:99px;background:rgba(0,0,0,.35);overflow:hidden;border:1px solid var(--line)}
+.bar-fill{height:100%;background:linear-gradient(90deg,var(--in),var(--gold));border-radius:99px}
+.badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:.78rem;font-weight:700}
+.b-ok{background:rgba(22,163,74,.25);color:#86efac;border:1px solid var(--in)}
+.b-late{background:rgba(217,119,6,.25);color:#fdba74;border:1px solid var(--warn)}
+.b-exc{background:rgba(37,99,235,.25);color:#93c5fd;border:1px solid var(--out)}
+.b-abs{background:rgba(220,38,38,.25);color:#fca5a5;border:1px solid var(--err)}
+select,input[type=date]{padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:rgba(0,0,0,.35);color:var(--text);font:.92rem Bitter,Georgia,serif}
+select:focus,input[type=date]:focus{border-color:var(--gold);outline:0}
+.pl-sel{padding:6px 8px;border-radius:8px;font-size:.86rem;min-width:105px}
+.modal{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:16px;background:rgba(6,33,15,.88)}
+.modal[hidden]{display:none}
+.modal-card{width:min(100%,440px);background:var(--card);border:2px solid var(--gold);border-radius:var(--r);padding:20px;box-shadow:0 16px 40px rgba(0,0,0,.6)}
+.modal-card h2{margin-bottom:12px}
+.fg{margin-bottom:10px}
+.fg label{display:block;font-size:.84rem;color:var(--muted);margin-bottom:4px}
+#printReport{display:none}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:12px 18px;border-radius:var(--r);background:var(--in);color:#fff;max-width:92vw;display:none;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.5);border:2px solid #fff}
 #toast.warn{background:var(--warn)}#toast.err{background:var(--err)}
 #printSheet{display:none}
-@media print{body>*:not(#printSheet){display:none!important}body{background:#fff!important;padding:0}
+@media print{body>*:not(#printSheet):not(#printReport){display:none!important}body{background:#fff!important;color:#000!important;padding:0}
+body.printing-report #printSheet{display:none!important}
+body.printing-report #printReport{display:block!important;padding:10mm;font-family:Georgia,serif;color:#000}
+#printReport h2{color:#000;text-shadow:none;margin:0 0 4px}
+#printReport .meta{font-size:11pt;margin-bottom:12px;color:#333}
+#printReport table{width:100%;border-collapse:collapse;font-size:9.5pt}
+#printReport th,#printReport td{border:1px solid #444;padding:5px 7px;color:#000;text-align:left}
+#printReport th{background:#eee;color:#000}
+#printReport .sigs{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:28px;font-size:10pt}
+#printReport .sig-line{border-top:1px solid #000;padding-top:4px;margin-top:34px}
 #printSheet{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;padding:8mm}#printSheet canvas{width:100%;height:auto;border:1px dashed #999;break-inside:avoid}}
 </style>
 <meta name="theme-color" content="#06210f">
@@ -81,62 +113,178 @@ tr:hover td{background:rgba(255,255,255,.04)}
   <!-- ============ APP ============ -->
   <div id="app" hidden>
     <div class="top">
-      <h1>Roster Manager</h1>
+      <h1>CHMSU ROTC Admin</h1>
       <div class="btns">
         <a class="btn" href="/scanner/">Open scanner</a>
-        <button id="btnSync" title="Fill missing IDs and QR codes for rows typed directly in the sheet">Sync sheet</button>
-        <button id="btnPrint" title="Prints the selected people, or everyone matching the search">Print QR cards</button>
-        <button id="btnCsv" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
         <button id="btnRefresh">Refresh</button>
         <button id="btnLogout">Sign out</button>
       </div>
     </div>
 
-    <div class="panel">
-      <h2>Add people</h2>
-      <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes   (optional custom ID before the | )&#10;Pasting two columns from Sheets also works (ID, tab, name)"></textarea>
-      <div id="preview" aria-live="polite"></div>
-      <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). QR codes now hold the cadet's name, so two people cannot have the exact same name (add a middle initial). Problems are checked here first.</div>
-      <div class="row">
-        <button id="btnAdd" class="good">Add to Google Sheet</button>
+    <div class="tabs" role="tablist" aria-label="Admin sections">
+      <button type="button" class="on" data-tab="dash">Dashboard</button>
+      <button type="button" data-tab="att">Attendance &amp; Grades</button>
+      <button type="button" data-tab="roster">Roster &amp; Platoons</button>
+      <button type="button" data-tab="hybrid">Hybrid &amp; Sync</button>
+    </div>
+
+    <!-- ===== TAB: DASHBOARD ===== -->
+    <div id="tab-dash" class="tab-pane">
+      <div class="stats">
+        <div class="stat"><small>Total Cadets</small><b id="dTotal">0</b></div>
+        <div class="stat good"><small>Present Today</small><b id="dPresent">0</b></div>
+        <div class="stat warn"><small>Late Today</small><b id="dLate">0</b></div>
+        <div class="stat"><small>Timed Out Today</small><b id="dOut">0</b></div>
+        <div class="stat"><small>Avg Score Today</small><b id="dAvg">-</b></div>
+        <div class="stat"><small>Supabase Mirror</small><b id="dSupa" style="font-size:1rem">Checking...</b></div>
+      </div>
+      <div class="panel">
+        <h2>Today's Attendance by Platoon</h2>
+        <div id="platoonBars" class="bars"><div class="empty">Loading dashboard...</div></div>
+      </div>
+      <div class="panel">
+        <h2>Recent Scans Today</h2>
+        <div class="tw">
+          <table>
+            <thead><tr><th>Time In</th><th>Name</th><th>Platoon</th><th>Status</th><th>Time Out</th><th>Score</th></tr></thead>
+            <tbody id="recentBody"></tbody>
+          </table>
+        </div>
+        <div id="recentEmpty" class="empty" hidden>No scans recorded today yet.</div>
       </div>
     </div>
 
-    <div class="panel">
-      <div class="stats" id="stats">
-        <div class="stat"><small>Total Cadets</small><b id="stTotal">0</b></div>
-        <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
-        <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
-        <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
+    <!-- ===== TAB: ATTENDANCE & GRADES ===== -->
+    <div id="tab-att" class="tab-pane" hidden>
+      <div class="panel">
+        <div class="top" style="margin-bottom:10px">
+          <h2>Attendance &amp; Grades</h2>
+          <div class="btns">
+            <button id="btnXlsx" class="good">Export Excel (.xlsx)</button>
+            <button id="btnPdf" class="primary">Print / Save PDF</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:0">
+          <input id="fSearch" class="grow" type="text" placeholder="Filter by name or ID" autocomplete="off">
+          <select id="fPlatoon"><option value="">All Platoons</option></select>
+          <select id="fStatus">
+            <option value="">All Statuses</option>
+            <option value="Present">Present / On Time</option>
+            <option value="Late">Late</option>
+            <option value="Excused">Excused</option>
+            <option value="Absent">Absent</option>
+          </select>
+          <input id="fFrom" type="date" title="From date">
+          <input id="fTo" type="date" title="To date">
+          <button id="btnFilterApply">Load</button>
+        </div>
+        <div class="tw" style="margin-top:12px">
+          <table>
+            <thead><tr><th>Date</th><th>ID</th><th>Name</th><th>Platoon</th><th>Time In</th><th>Status</th><th>Time Out</th><th>Score</th><th></th></tr></thead>
+            <tbody id="attBody"></tbody>
+          </table>
+        </div>
+        <div id="attEmpty" class="empty" hidden>No attendance records match your filters.</div>
       </div>
-      <div class="row" style="margin-top:0">
-        <h2 class="grow" style="margin:0">People <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
-        <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
+    </div>
+
+    <!-- ===== TAB: ROSTER & PLATOONS ===== -->
+    <div id="tab-roster" class="tab-pane" hidden>
+      <div class="panel">
+        <div class="top" style="margin-bottom:8px">
+          <h2>Add people</h2>
+          <div class="btns">
+            <button id="btnSync" title="Fill missing IDs and QR codes for rows typed directly in the sheet">Sync sheet</button>
+            <button id="btnPrint" title="Prints the selected people, or everyone matching the search">Print QR cards</button>
+            <button id="btnCsv" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
+          </div>
+        </div>
+        <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes | Alpha   (optional ID and Platoon)"></textarea>
+        <div id="preview" aria-live="polite"></div>
+        <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). Optional 3rd column sets Platoon (e.g. <code>Ana Cruz | Alpha</code> or <code>2026-0100 | Carla Reyes | Bravo</code>).</div>
+        <div class="row">
+          <button id="btnAdd" class="good">Add to Google Sheet</button>
+        </div>
       </div>
-      <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="delHistory"> When deleting, also remove attendance records</label>
-      <div id="bulk" hidden>
-        <b><span id="selN">0</span> selected</b>
-        <button id="bDl">Download cards</button>
-        <button id="bPrint">Print</button>
-        <button id="bDel" class="danger">Delete</button>
-        <button id="bClear">Clear</button>
+
+      <div class="panel">
+        <div class="stats" id="stats">
+          <div class="stat"><small>Total Cadets</small><b id="stTotal">0</b></div>
+          <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
+          <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
+          <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
+        </div>
+        <div class="row" style="margin-top:0">
+          <h2 class="grow" style="margin:0">People <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
+          <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
+        </div>
+        <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="delHistory"> When deleting, also remove attendance records</label>
+        <div id="bulk" hidden>
+          <b><span id="selN">0</span> selected</b>
+          <button id="bDl">Download cards</button>
+          <button id="bPrint">Print</button>
+          <button id="bDel" class="danger">Delete</button>
+          <button id="bClear">Clear</button>
+        </div>
+        <div class="tw">
+          <table>
+            <thead><tr><th><input type="checkbox" id="pickAll" aria-label="Select all shown"></th><th>ID</th><th>Name</th><th>Platoon</th><th>QR</th><th></th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <div id="empty" class="empty" hidden>No people found.</div>
+        <div class="row" style="justify-content:center"><button id="more" hidden>Show more</button></div>
       </div>
-      <div class="tw">
-        <table>
-          <thead><tr><th><input type="checkbox" id="pickAll" aria-label="Select all shown"></th><th>ID</th><th>Name</th><th>QR</th><th></th></tr></thead>
-          <tbody id="tbody"></tbody>
-        </table>
+    </div>
+
+    <!-- ===== TAB: HYBRID & SYNC ===== -->
+    <div id="tab-hybrid" class="tab-pane" hidden>
+      <div class="panel">
+        <h2>Hybrid Storage (Google Sheets + Supabase)</h2>
+        <p class="hint" style="font-size:.95rem;margin-top:4px">
+          <b>Primary Database:</b> Google Sheets via Apps Script (handles all live scans, roster edits, and offline resilience).<br>
+          <b>Secondary Mirror:</b> Supabase PostgreSQL (<span id="supaStatusText">Checking...</span>).
+        </p>
+        <div class="row">
+          <button id="btnSupaSync" class="primary">Sync Google Sheet &rarr; Supabase Now</button>
+        </div>
+        <p class="hint" style="margin-top:12px">
+          To connect Supabase: run <code>supabase/schema.sql</code> in your Supabase SQL Editor, then add <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code> in Google Apps Script &rarr; <b>Project Settings &rarr; Script Properties</b>.
+        </p>
       </div>
-      <div id="empty" class="empty" hidden>No people found.</div>
-      <div class="row" style="justify-content:center"><button id="more" hidden>Show more</button></div>
     </div>
   </div>
 </div>
 <div class="stripe"></div>
 <div id="toast" role="status"></div>
 <div id="printSheet"></div>
+<div id="printReport"></div>
+
+<!-- ===== EDIT / EXCUSE / GRADE OVERRIDE MODAL ===== -->
+<div id="editModal" class="modal" hidden>
+  <div class="modal-card">
+    <h2 id="emTitle">Edit Attendance Record</h2>
+    <div class="fg"><label>Cadet</label><input id="emCadet" type="text" readonly></div>
+    <div class="fg"><label>Status</label>
+      <select id="emStatus" style="width:100%">
+        <option value="Present">Present</option>
+        <option value="Late">Late</option>
+        <option value="Excused">Excused</option>
+        <option value="Absent">Absent</option>
+      </select>
+    </div>
+    <div class="fg"><label>Time In</label><input id="emIn" type="text" placeholder="e.g. 07:45 AM"></div>
+    <div class="fg"><label>Time Out</label><input id="emOut" type="text" placeholder="e.g. 11:15 AM"></div>
+    <div class="fg"><label>Bearing Score / Grade</label><input id="emScore" type="text" placeholder="5, 4, 3, or Excused"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">
+      <button type="button" id="emCancel">Cancel</button>
+      <button type="button" id="emSave" class="primary">Save Changes</button>
+    </div>
+  </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 // ======================== CONFIGURATION ========================
 const API_URL = 'https://script.google.com/macros/s/AKfycbyfLSkMLp22g6Rpw7zKJskTm7VAp0VJSIWLacMIBQ01L1Zn7og-LxXql5D_JwC5dozU8w/exec';   // same /exec URL used by index.html
@@ -153,6 +301,8 @@ qrcode.stringToBytes = (s) => Array.from(new TextEncoder().encode(s));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 let adminKey = '', people = [], byId = new Map(), rows = [], sel = new Set(), shown = PAGE, working = false, toastT, flashT;
+let attRecords = [], attFiltered = [], todayDate = '', supaOk = false, editingRec = null;
+const PLATOONS = ['', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'HQ'];
 
 // ---------- Feedback: toast + page flash, same colour language as the scanner ----------
 function notify(msg, kind) {
@@ -215,18 +365,100 @@ const download = (p) => new Promise((ok) => {
 });
 
 // ---------- Roster list (debounced search, drawn PAGE rows at a time) ----------
-function setPeople(list) {
-  people = list.map((p) => Object.assign(p, { _k: (p.id + ' ' + p.name).toLowerCase() }));
+function setPeople(list, supaFlag) {
+  people = list.map((p) => Object.assign(p, { _k: (p.id + ' ' + p.name + ' ' + (p.platoon || '')).toLowerCase() }));
   byId = new Map(people.filter((p) => p.id).map((p) => [p.id, p]));
   sel.forEach((id) => { if (!byId.has(id)) sel.delete(id); });
+  if (typeof supaFlag === 'boolean') supaOk = supaFlag;
+  updateSupaUi();
+  updatePlatoonFilter();
   shown = PAGE; render(); parsePreview();
   const missing = people.filter((p) => !p.id).length;
   if (missing) notify(missing + ' row(s) in the sheet have no ID yet. Click "Sync sheet".', 'warn');
 }
+function updateSupaUi() {
+  $('dSupa').textContent = supaOk ? 'Connected' : 'Not Set';
+  $('dSupa').style.color = supaOk ? '#86efac' : '#fdba74';
+  $('supaStatusText').textContent = supaOk ? 'Connected (ready to sync)' : 'Not configured yet';
+}
+function updatePlatoonFilter() {
+  const f = $('fPlatoon'), cur = f.value;
+  const set = new Set(PLATOONS.filter(Boolean));
+  people.forEach((p) => { if (p.platoon) set.add(p.platoon); });
+  f.innerHTML = '<option value="">All Platoons</option>' + Array.from(set).sort().map((pl) => '<option value="' + esc(pl) + '">' + esc(pl) + '</option>').join('');
+  f.value = cur;
+}
 async function loadPeople() {
   const d = await api('admin_list');
   if (!d.success) throw new Error(d.message || 'Could not load the roster');
-  setPeople(d.people || []);
+  setPeople(d.people || [], !!d.supabaseConfigured);
+}
+async function loadAttendance() {
+  const d = await api('admin_attendance', { dateFrom: $('fFrom').value, dateTo: $('fTo').value });
+  if (!d.success) throw new Error(d.message || 'Could not load attendance');
+  attRecords = d.records || []; todayDate = d.today || new Date().toISOString().slice(0, 10);
+  if (typeof d.supabaseConfigured === 'boolean') { supaOk = d.supabaseConfigured; updateSupaUi(); }
+  renderDashboard();
+  renderAttendance();
+}
+function statusBadge(st) {
+  const s = String(st || 'Present');
+  const cls = /late/i.test(s) ? 'b-late' : /excused/i.test(s) ? 'b-exc' : /absent/i.test(s) ? 'b-abs' : 'b-ok';
+  return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
+}
+function renderDashboard() {
+  const todayRecs = attRecords.filter((r) => r.date === todayDate);
+  const late = todayRecs.filter((r) => /late/i.test(r.status)).length;
+  const out = todayRecs.filter((r) => !!r.timeOut).length;
+  const scores = todayRecs.map((r) => parseFloat(r.score)).filter((n) => !isNaN(n));
+  const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2) : '-';
+  $('dTotal').textContent = people.length;
+  $('dPresent').textContent = todayRecs.length;
+  $('dLate').textContent = late;
+  $('dOut').textContent = out;
+  $('dAvg').textContent = avg;
+
+  const byPl = new Map();
+  people.forEach((p) => {
+    const pl = p.platoon || 'Unassigned';
+    if (!byPl.has(pl)) byPl.set(pl, { total: 0, present: 0 });
+    byPl.get(pl).total++;
+  });
+  todayRecs.forEach((r) => {
+    const pl = r.platoon || 'Unassigned';
+    if (!byPl.has(pl)) byPl.set(pl, { total: 0, present: 0 });
+    byPl.get(pl).present++;
+  });
+  const bars = $('platoonBars');
+  if (!byPl.size) { bars.innerHTML = '<div class="empty">No cadets in roster yet.</div>'; }
+  else {
+    bars.innerHTML = Array.from(byPl.entries()).map(([pl, v]) => {
+      const pct = v.total ? Math.round((v.present / v.total) * 100) : 0;
+      return '<div class="bar-row"><b>' + esc(pl) + '</b><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div><span>' + v.present + ' / ' + v.total + '</span></div>';
+    }).join('');
+  }
+  const recent = todayRecs.slice(0, 12);
+  $('recentEmpty').hidden = recent.length > 0;
+  $('recentBody').innerHTML = recent.map((r) =>
+    '<tr><td>' + esc(r.timeIn || '-') + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.platoon || '-') + '</td><td>' + statusBadge(r.status) + '</td><td>' + esc(r.timeOut || '-') + '</td><td>' + esc(r.score || '-') + '</td></tr>'
+  ).join('');
+}
+function renderAttendance() {
+  const q = $('fSearch').value.trim().toLowerCase();
+  const pl = $('fPlatoon').value;
+  const st = $('fStatus').value.toLowerCase();
+  attFiltered = attRecords.filter((r) => {
+    if (q && !(r.id + ' ' + r.name).toLowerCase().includes(q)) return false;
+    if (pl && r.platoon !== pl) return false;
+    if (st && !(r.status || '').toLowerCase().includes(st)) return false;
+    return true;
+  });
+  $('attEmpty').hidden = attFiltered.length > 0;
+  $('attBody').innerHTML = attFiltered.slice(0, 200).map((r, idx) =>
+    '<tr data-idx="' + idx + '"><td>' + esc(r.date) + '</td><td>' + esc(r.id) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.platoon || '-') + '</td>' +
+    '<td>' + esc(r.timeIn || '-') + '</td><td>' + statusBadge(r.status) + '</td><td>' + esc(r.timeOut || '-') + '</td><td>' + esc(r.score || '-') + '</td>' +
+    '<td class="actions"><button class="edit-att">Edit</button></td></tr>'
+  ).join('');
 }
 function render() {
   const q = $('search').value.trim().toLowerCase();
@@ -234,10 +466,14 @@ function render() {
   const part = rows.slice(0, shown);
   $('count').textContent = '(' + rows.length + (rows.length !== people.length ? ' of ' + people.length : '') + ')';
   $('empty').hidden = rows.length > 0; $('more').hidden = rows.length <= shown;
-  $('tbody').innerHTML = part.map((p) =>
-    '<tr data-id="' + esc(p.id) + '"><td><input type="checkbox" class="pick" aria-label="Select ' + esc(p.name) + '"' + (sel.has(p.id) ? ' checked' : '') + '></td>' +
-    '<td>' + esc(p.id) + '</td><td>' + esc(p.name) + '</td><td><canvas></canvas></td>' +
-    '<td class="actions"><button class="dl">Download</button><button class="danger del">Delete</button></td></tr>').join('');
+  $('tbody').innerHTML = part.map((p) => {
+    const opts = Array.from(new Set(PLATOONS.concat(p.platoon ? [p.platoon] : []))).map((pl) =>
+      '<option value="' + esc(pl) + '"' + (p.platoon === pl ? ' selected' : '') + '>' + esc(pl || '--') + '</option>'
+    ).join('');
+    return '<tr data-id="' + esc(p.id) + '"><td><input type="checkbox" class="pick" aria-label="Select ' + esc(p.name) + '"' + (sel.has(p.id) ? ' checked' : '') + '></td>' +
+      '<td>' + esc(p.id) + '</td><td>' + esc(p.name) + '</td><td><select class="pl-sel" aria-label="Platoon for ' + esc(p.name) + '">' + opts + '</select></td><td><canvas></canvas></td>' +
+      '<td class="actions"><button class="dl">Download</button><button class="danger del">Delete</button></td></tr>';
+  }).join('');
   $('tbody').querySelectorAll('tr').forEach((tr, i) => drawCard(tr.querySelector('canvas'), part[i].id, part[i].name, 6));
   const year = new Date().getFullYear(); let max = 0;
   people.forEach((p) => { const m = new RegExp('^' + year + '-(\\d+)$').exec(p.id); if (m) max = Math.max(max, +m[1]); });
@@ -254,6 +490,18 @@ function bar() {
 $('search').addEventListener('input', debounce(() => { shown = PAGE; render(); }, 150));
 $('more').onclick = () => { shown += PAGE; render(); };
 $('pickAll').onchange = (e) => { rows.forEach((p) => (e.target.checked ? sel.add(p.id) : sel.delete(p.id))); render(); };
+$('tbody').addEventListener('change', (e) => {
+  if (!e.target.classList.contains('pl-sel')) return;
+  const tr = e.target.closest('tr'), p = tr && byId.get(tr.dataset.id); if (!p) return;
+  const pl = e.target.value;
+  run(async () => {
+    const d = await api('admin_set_platoon', { id: p.id, platoon: pl });
+    if (!d.success) throw new Error(d.message || 'Could not save platoon');
+    p.platoon = pl; p._k = (p.id + ' ' + p.name + ' ' + pl).toLowerCase();
+    updatePlatoonFilter(); renderDashboard();
+    notify('Saved ' + p.name + ' -> ' + (pl || 'Unassigned'));
+  });
+});
 $('tbody').addEventListener('click', (e) => {
   const tr = e.target.closest('tr'), p = tr && byId.get(tr.dataset.id); if (!p) return;
   if (e.target.classList.contains('pick')) { e.target.checked ? sel.add(p.id) : sel.delete(p.id); bar(); }
@@ -268,14 +516,21 @@ function parseLines() {
   const allowDup = false, ok = [], bad = [];   // QR codes hold the name, so two people cannot share one
   $('names').value.split(/\r?\n/).forEach((raw, i) => {
     if (!raw.trim()) return;
-    const m = raw.trim().match(/^([^|\t]*)[|\t](.*)$/);              // "ID | Name" or "ID<tab>Name"
-    const id = m ? m[1].trim() : '', name = cleanName(m ? m[2] : raw), at = 'Line ' + (i + 1) + ': ';
+    const parts = raw.trim().split(/[|\t]/).map((s) => s.trim());
+    let id = '', name = '', platoon = '';
+    if (parts.length >= 3) { id = parts[0]; name = cleanName(parts[1]); platoon = cleanName(parts[2]).slice(0, 40); }
+    else if (parts.length === 2) {
+      if (ID_RE.test(parts[0]) && /\d/.test(parts[0])) { id = parts[0]; name = cleanName(parts[1]); }
+      else { name = cleanName(parts[0]); platoon = cleanName(parts[1]).slice(0, 40); }
+    } else { name = cleanName(parts[0]); }
+    const at = 'Line ' + (i + 1) + ': ';
     if (!name) return bad.push(at + 'empty name');
     if (id && !ID_RE.test(id)) return bad.push(at + id + ' is not a valid ID (letters, numbers, - _ .)');
     if (id && ids.has(id.toLowerCase())) return bad.push(at + 'ID ' + id + ' already exists');
     if (!allowDup && names.has(name.toLowerCase())) return bad.push(at + name + ' is already listed');
     if (id) ids.add(id.toLowerCase()); names.add(name.toLowerCase());
-    ok.push(id ? { id: id, name: name } : { name: name });
+    const obj = { name: name }; if (id) obj.id = id; if (platoon) obj.platoon = platoon;
+    ok.push(obj);
   });
   return { ok: ok, bad: bad };
 }
@@ -352,10 +607,92 @@ $('btnCsv').onclick = () => {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   notify('Exported ' + list.length + ' cadet(s) to CSV.');
 };
-$('btnRefresh').onclick = () => run(loadPeople);
+$('btnRefresh').onclick = () => run(async () => { await loadPeople(); await loadAttendance(); });
 $('bDl').onclick = () => run(() => downloadMany(picked()));
 $('bDel').onclick = () => run(() => removeMany(picked()));
 $('bClear').onclick = () => { sel.clear(); render(); };
+
+// ---------- Tabs, Attendance Filters, Edit Modal, Excel/PDF Export, Supabase Sync ----------
+document.querySelectorAll('.tabs button').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + btn.dataset.tab; });
+  };
+});
+$('fSearch').addEventListener('input', debounce(renderAttendance, 150));
+$('fPlatoon').onchange = renderAttendance; $('fStatus').onchange = renderAttendance;
+$('btnFilterApply').onclick = () => run(loadAttendance);
+$('attBody').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('edit-att')) return;
+  const tr = e.target.closest('tr'), r = tr && attFiltered[Number(tr.dataset.idx)]; if (!r) return;
+  editingRec = r;
+  $('emCadet').value = r.name + ' (' + r.id + ') — ' + r.date;
+  $('emStatus').value = /late/i.test(r.status) ? 'Late' : /excused/i.test(r.status) ? 'Excused' : /absent/i.test(r.status) ? 'Absent' : 'Present';
+  $('emIn').value = r.timeIn || ''; $('emOut').value = r.timeOut || ''; $('emScore').value = r.score || '';
+  $('editModal').hidden = false;
+});
+$('emCancel').onclick = () => { $('editModal').hidden = true; editingRec = null; };
+$('emSave').onclick = () => {
+  if (!editingRec) return;
+  run(async () => {
+    const d = await api('admin_att_edit', {
+      row: editingRec.row, id: editingRec.id, date: editingRec.date,
+      status: $('emStatus').value, timeIn: $('emIn').value.trim(),
+      timeOut: $('emOut').value.trim(), score: $('emScore').value.trim()
+    });
+    if (!d.success) throw new Error(d.message || 'Could not update record');
+    $('editModal').hidden = true; editingRec = null;
+    notify('Attendance record updated.');
+    await loadAttendance();
+  });
+};
+$('btnXlsx').onclick = () => {
+  if (typeof XLSX === 'undefined') return notify('Excel library still loading. Try again in a moment.', 'warn');
+  if (!attFiltered.length) return notify('No records to export.', 'warn');
+  const wb = XLSX.utils.book_new();
+  const rowsData = attFiltered.map((r) => ({
+    Date: r.date, 'Cadet ID': r.id, 'Full Name': r.name, Platoon: r.platoon || '-',
+    'Time In': r.timeIn || '', Status: r.status || '', 'Time Out': r.timeOut || '', Score: r.score || ''
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsData), 'Attendance & Grades');
+  const sumMap = new Map();
+  attFiltered.forEach((r) => {
+    if (!sumMap.has(r.id)) sumMap.set(r.id, { 'Cadet ID': r.id, 'Full Name': r.name, Platoon: r.platoon || '-', Present: 0, Late: 0, Excused: 0, scores: [] });
+    const s = sumMap.get(r.id);
+    if (/late/i.test(r.status)) s.Late++;
+    else if (/excused/i.test(r.status)) s.Excused++;
+    else if (!/absent/i.test(r.status)) s.Present++;
+    const sc = parseFloat(r.score); if (!isNaN(sc)) s.scores.push(sc);
+  });
+  const sumData = Array.from(sumMap.values()).map((s) => ({
+    'Cadet ID': s['Cadet ID'], 'Full Name': s['Full Name'], Platoon: s.Platoon,
+    'On Time': s.Present, Late: s.Late, Excused: s.Excused,
+    'Avg Bearing Score': s.scores.length ? (s.scores.reduce((a, b) => a + b, 0) / s.scores.length).toFixed(2) : ''
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sumData), 'Grade Summary');
+  XLSX.writeFile(wb, 'CHMSU_ROTC_Attendance_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  notify('Exported ' + attFiltered.length + ' record(s) to Excel.');
+};
+$('btnPdf').onclick = () => {
+  if (!attFiltered.length) return notify('No records to print.', 'warn');
+  const rep = $('printReport');
+  rep.innerHTML = '<h2>CHMSU ROTC Unit &mdash; Attendance &amp; Bearing Grades Report</h2>' +
+    '<div class="meta">Generated: ' + esc(new Date().toLocaleString()) + ' &middot; Records: ' + attFiltered.length +
+    ($('fPlatoon').value ? ' &middot; Platoon: ' + esc($('fPlatoon').value) : '') + '</div>' +
+    '<table><thead><tr><th>Date</th><th>ID</th><th>Full Name</th><th>Platoon</th><th>Time In</th><th>Status</th><th>Time Out</th><th>Score</th></tr></thead><tbody>' +
+    attFiltered.map((r) => '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.id) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.platoon || '-') + '</td><td>' + esc(r.timeIn || '-') + '</td><td>' + esc(r.status || '-') + '</td><td>' + esc(r.timeOut || '-') + '</td><td>' + esc(r.score || '-') + '</td></tr>').join('') +
+    '</tbody></table><div class="sigs"><div><div class="sig-line">Prepared by (Admin / S1)</div></div><div><div class="sig-line">Noted by (Commandant / Tactical Officer)</div></div></div>';
+  document.body.classList.add('printing-report');
+  window.print();
+};
+window.addEventListener('afterprint', () => { document.body.classList.remove('printing-report'); $('printReport').innerHTML = ''; });
+$('btnSupaSync').onclick = () => run(async () => {
+  notify('Syncing Google Sheet to Supabase...', 'warn');
+  const d = await api('admin_sync_supabase');
+  if (!d.success) throw new Error(d.message || 'Supabase sync failed');
+  supaOk = true; updateSupaUi();
+  notify('Synced ' + d.cadetsSynced + ' cadets and ' + d.attendanceSynced + ' attendance rows to Supabase.');
+});
 
 // ---------- Login ----------
 async function login(key, silent) {
@@ -364,7 +701,8 @@ async function login(key, silent) {
     const d = await api('admin_list');
     if (!d.success) { adminKey = ''; try { sessionStorage.removeItem('adminKey'); } catch (_) {} if (!silent) notify(d.message || 'Sign-in failed', 'err'); return; }
     try { sessionStorage.setItem('adminKey', key); } catch (_) {}   // cleared when the tab closes
-    $('login').hidden = true; $('app').hidden = false; setPeople(d.people || []);
+    $('login').hidden = true; $('app').hidden = false; setPeople(d.people || [], !!d.supabaseConfigured);
+    loadAttendance().catch(() => {});
   } catch (e) { if (!silent) notify(e.message, 'err'); }
   finally { working = false; $('btnLogin').disabled = false; }
 }

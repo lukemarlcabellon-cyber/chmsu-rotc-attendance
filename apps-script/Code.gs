@@ -51,12 +51,16 @@ function setup() {
   // --- Roster sheet ---
   let ros = ss.getSheetByName(CONFIG.ROSTER_SHEET) || ss.insertSheet(CONFIG.ROSTER_SHEET);
   if (ros.getLastRow() === 0) {
-    ros.getRange(1, 1, 1, 3).setValues([['ID Number', 'Full Name', 'QR Preview (optional)']])
+    ros.getRange(1, 1, 1, 4).setValues([['ID Number', 'Full Name', 'QR Preview (optional)', 'Platoon']])
        .setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
     ros.getRange('A:B').setNumberFormat('@');
-    ros.getRange(2, 1, 2, 2).setValues([['2024-0001', 'Juan Dela Cruz'], ['2024-0002', 'Maria Santos']]);
+    ros.getRange('D:D').setNumberFormat('@');
+    ros.getRange(2, 1, 2, 4).setValues([['2024-0001', 'Juan Dela Cruz', '', 'Alpha'], ['2024-0002', 'Maria Santos', '', 'Bravo']]);
     ros.setFrozenRows(1);
     ros.setColumnWidths(1, 2, 180);
+  } else if (!String(ros.getRange(1, 4).getDisplayValue()).trim()) {
+    ros.getRange(1, 4).setValue('Platoon').setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
+    ros.getRange('D:D').setNumberFormat('@');
   }
   SpreadsheetApp.getUi && SpreadsheetApp.getActive().toast('Setup complete. Now deploy as a Web App.');
 }
@@ -374,10 +378,14 @@ function handleAdmin_(body) {
   lock.waitLock(15000);
   try {
     switch (body.action) {
-      case 'admin_list':   return adminList_();
-      case 'admin_add':    return adminAdd_(body);
-      case 'admin_delete': return adminDelete_(body);
-      case 'admin_sync':   return adminSync_();
+      case 'admin_list':          return adminList_();
+      case 'admin_add':           return adminAdd_(body);
+      case 'admin_delete':        return adminDelete_(body);
+      case 'admin_sync':          return adminSync_();
+      case 'admin_set_platoon':   return adminSetPlatoon_(body);
+      case 'admin_attendance':    return adminAttendance_(body);
+      case 'admin_att_edit':      return adminAttEdit_(body);
+      case 'admin_sync_supabase': return adminSyncSupabase_();
       default: return { success: false, code: 'BAD_ACTION', message: 'Unknown action: ' + body.action };
     }
   } finally {
@@ -390,13 +398,13 @@ function adminList_() {
   const last = lastDataRow_(ros);
   const people = [];
   if (last >= 2) {
-    ros.getRange(2, 1, last - 1, 2).getDisplayValues().forEach(function (r, i) {
+    ros.getRange(2, 1, last - 1, 4).getDisplayValues().forEach(function (r, i) {
       if (String(r[0]).trim() || String(r[1]).trim()) {
-        people.push({ id: String(r[0]).trim(), name: String(r[1]).trim(), row: i + 2 });
+        people.push({ id: String(r[0]).trim(), name: String(r[1]).trim(), platoon: String(r[3] || '').trim(), row: i + 2 });
       }
     });
   }
-  return { success: true, code: 'OK', people: people };
+  return { success: true, code: 'OK', people: people, supabaseConfigured: !!supabaseConfig_() };
 }
 
 /** body.people = [{name:"Ana Cruz"}, {id:"2026-0100", name:"Ben Lee"}]. Blank id = auto-generate (YYYY-0001...). */
@@ -425,9 +433,10 @@ function adminAdd_(body) {
     } else {
       do { seq++; id = year + '-' + pad4_(seq); } while (existing.has(id.toLowerCase()));
     }
-    writeRosterRow_(ros, row, id, name);
+    const platoon = cleanName_(p && p.platoon || '').slice(0, 40);
+    writeRosterRow_(ros, row, id, name, platoon);
     existing.add(id.toLowerCase());
-    added.push({ id: id, name: name, row: row });
+    added.push({ id: id, name: name, platoon: platoon, row: row });
     row++;
   });
 
@@ -573,10 +582,175 @@ function rosterMaxSeq_(ros, year) {
   return max;
 }
 
-function writeRosterRow_(ros, row, id, name) {
+function writeRosterRow_(ros, row, id, name, platoon) {
   ros.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([[id, name]]);
   ros.getRange(row, 3).setFormula(qrFormula_(row));
+  if (platoon !== undefined) ros.getRange(row, 4).setNumberFormat('@').setValue(platoon);
   ros.setRowHeight(row, ADMIN.ROW_HEIGHT);
+}
+
+// ---- Platoon, Attendance & Grades, and Supabase Hybrid Mirror ----
+function adminSetPlatoon_(body) {
+  const id = String(body.id || '').trim();
+  const platoon = cleanName_(body.platoon || '').slice(0, 40);
+  if (!id) return { success: false, code: 'NO_ID', message: 'No ID given.' };
+  const ros = rosterSheet_();
+  const last = lastDataRow_(ros);
+  if (last >= 2) {
+    const ids = ros.getRange(2, 1, last - 1, 1).getDisplayValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim() === id) {
+        if (!String(ros.getRange(1, 4).getDisplayValue()).trim()) {
+          ros.getRange(1, 4).setValue('Platoon').setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
+        }
+        ros.getRange(i + 2, 4).setNumberFormat('@').setValue(platoon);
+        return { success: true, code: 'OK', id: id, platoon: platoon };
+      }
+    }
+  }
+  return { success: false, code: 'NOT_FOUND', message: 'Cadet ID not found.' };
+}
+
+function adminAttendance_(body) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const att = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
+  const ros = rosterSheet_();
+  const platoonById = {};
+  const nameById = {};
+  const rLast = lastDataRow_(ros);
+  if (rLast >= 2) {
+    ros.getRange(2, 1, rLast - 1, 4).getDisplayValues().forEach(function (r) {
+      const id = String(r[0]).trim();
+      if (id) { platoonById[id] = String(r[3] || '').trim(); nameById[id] = String(r[1] || '').trim(); }
+    });
+  }
+  const from = String(body.dateFrom || '').trim();
+  const to = String(body.dateTo || '').trim();
+  const today = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  const records = [];
+  if (att && att.getLastRow() >= 2) {
+    const vals = att.getRange(2, 1, att.getLastRow() - 1, 7).getDisplayValues();
+    for (let i = vals.length - 1; i >= 0; i--) {
+      const r = vals[i];
+      const dt = String(r[2] || '').trim();
+      if (!dt) continue;
+      if (from && dt < from) continue;
+      if (to && dt > to) continue;
+      const cid = String(r[0] || '').trim();
+      records.push({
+        row: i + 2,
+        id: cid,
+        name: String(r[1] || nameById[cid] || '').trim(),
+        platoon: platoonById[cid] || '',
+        date: dt,
+        timeIn: String(r[3] || '').trim(),
+        status: String(r[4] || '').trim(),
+        timeOut: String(r[5] || '').trim(),
+        score: String(r[6] || '').trim()
+      });
+    }
+  }
+  return { success: true, code: 'OK', today: today, records: records, supabaseConfigured: !!supabaseConfig_() };
+}
+
+function adminAttEdit_(body) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const att = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
+  if (!att) return { success: false, code: 'NO_SHEET', message: 'Attendance sheet not found.' };
+  const row = parseInt(body.row, 10);
+  const status = cleanName_(body.status || '').slice(0, 30);
+  const timeIn = String(body.timeIn || '').trim().slice(0, 20);
+  const timeOut = String(body.timeOut || '').trim().slice(0, 20);
+  const score = String(body.score === undefined ? '' : body.score).trim().slice(0, 10);
+  if (row >= 2 && row <= att.getLastRow()) {
+    att.getRange(row, 4, 1, 4).setValues([[timeIn, status, timeOut, score]]);
+    return { success: true, code: 'OK' };
+  }
+  const id = String(body.id || '').trim();
+  const date = String(body.date || '').trim();
+  const name = lookupName_(ss, id) || cleanName_(body.name || '');
+  if (!id || !date) return { success: false, code: 'BAD_ROW', message: 'Invalid attendance row.' };
+  att.appendRow([id, name, date, timeIn, status, timeOut, score]);
+  return { success: true, code: 'OK' };
+}
+
+function supabaseConfig_() {
+  const p = PropertiesService.getScriptProperties();
+  const url = String(p.getProperty('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+  const key = String(p.getProperty('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+  return (url && key) ? { url: url, key: key } : null;
+}
+
+function supabaseUpsert_(cfg, table, conflictCol, rows) {
+  if (!rows.length) return 0;
+  let total = 0;
+  for (let i = 0; i < rows.length; i += 200) {
+    const chunk = rows.slice(i, i + 200);
+    const hdrs = {
+      apikey: cfg.key,
+      Prefer: 'resolution=merge-duplicates,return=minimal'
+    };
+    if (!/^sb_/.test(cfg.key)) hdrs.Authorization = 'Bearer ' + cfg.key;
+    const res = UrlFetchApp.fetch(cfg.url + '/rest/v1/' + table + '?on_conflict=' + encodeURIComponent(conflictCol), {
+      method: 'post',
+      contentType: 'application/json',
+      headers: hdrs,
+      payload: JSON.stringify(chunk),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() >= 300) {
+      throw new Error('Supabase ' + table + ' error (' + res.getResponseCode() + '): ' + res.getContentText());
+    }
+    total += chunk.length;
+  }
+  return total;
+}
+
+function adminSyncSupabase_() {
+  const cfg = supabaseConfig_();
+  if (!cfg) {
+    return { success: false, code: 'NOT_CONFIGURED', message: 'Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Apps Script Project Settings -> Script Properties.' };
+  }
+  const ros = rosterSheet_();
+  const rLast = lastDataRow_(ros);
+  const cadets = [];
+  const platoonById = {};
+  if (rLast >= 2) {
+    ros.getRange(2, 1, rLast - 1, 4).getDisplayValues().forEach(function (r) {
+      const id = String(r[0]).trim();
+      const name = String(r[1]).trim();
+      const platoon = String(r[3] || '').trim();
+      if (id && name) {
+        platoonById[id] = platoon;
+        cadets.push({ id: id, name: name, platoon: platoon });
+      }
+    });
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const att = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
+  const attMap = {};
+  if (att && att.getLastRow() >= 2) {
+    att.getRange(2, 1, att.getLastRow() - 1, 7).getDisplayValues().forEach(function (r) {
+      const cid = String(r[0]).trim();
+      const dt = String(r[2]).trim();
+      if (cid && dt) {
+        attMap[cid + '|' + dt] = {
+          cadet_id: cid,
+          cadet_name: String(r[1] || '').trim(),
+          platoon: platoonById[cid] || '',
+          att_date: dt,
+          time_in: String(r[3] || '').trim(),
+          status: String(r[4] || '').trim(),
+          time_out: String(r[5] || '').trim(),
+          score: String(r[6] || '').trim()
+        };
+      }
+    });
+  }
+  const attRows = Object.keys(attMap).map(function (k) { return attMap[k]; });
+  const cCount = supabaseUpsert_(cfg, 'cadets', 'id', cadets);
+  const aCount = supabaseUpsert_(cfg, 'attendance', 'cadet_id,att_date', attRows);
+  return { success: true, code: 'OK', cadetsSynced: cCount, attendanceSynced: aCount };
 }
 
 /** QR image in column C that always follows the cadet NAME in column B of the same row. */
