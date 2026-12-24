@@ -654,7 +654,23 @@ function allPlatoonOptions(extra) {
   return [''].concat(Array.from(s).filter(Boolean).sort());
 }
 function syncPlatoonsFromGrades() {
-  if (!people.length || !gradeRows.length) return;
+  if (!gradeRows.length) return;
+  if (!sitePlatoons.length) {
+    const byDesig = new Map();
+    gradeRows.forEach((g) => {
+      const d = (g.designation || '').trim();
+      if (!d || !g.name) return;
+      if (!byDesig.has(d)) byDesig.set(d, []);
+      byDesig.get(d).push(g.name);
+    });
+    if (byDesig.size) {
+      byDesig.forEach((members, desig) => {
+        sitePlatoons.push({ company: 'Talisay', name: desig, leader: '', area: '', members });
+      });
+      renderSiteEditors();
+    }
+  }
+  if (!people.length) return;
   const byName = new Map();
   gradeRows.forEach((g) => {
     if (g.name && g.designation) byName.set(g.name.trim().toLowerCase(), g.designation.trim());

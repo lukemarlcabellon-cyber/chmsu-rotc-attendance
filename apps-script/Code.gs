@@ -353,7 +353,8 @@ function publicSearch_(q) {
     try {
       const seen = {};
       people.forEach(function (p) { seen[p.name.toLowerCase()] = true; });
-      const res = supabaseRequest_('GET', '/rest/v1/cadet_grades?select=nr,name&name=ilike.*' + encodeURIComponent(words[0]) + '*&limit=40');
+      const longest = words.slice().sort(function (a, b) { return b.length - a.length; })[0];
+      const res = supabaseRequest_('GET', '/rest/v1/cadet_grades?select=nr,name&name=ilike.*' + encodeURIComponent(longest) + '*&limit=60');
       if (Array.isArray(res)) {
         for (let i = 0; i < res.length && people.length < 8; i++) {
           const nm = String(res[i].name || '').trim();
