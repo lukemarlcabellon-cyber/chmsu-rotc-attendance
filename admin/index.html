@@ -1189,7 +1189,7 @@ function formatExcelDate(val) {
 }
 
 function normGradeRow(r, idx) {
-  const n = Math.max(1, datesUsed.length || 8);
+  const n = Math.max(1, gradeDates.length || 8);
   const att = Array.isArray(r.attendance) ? r.attendance.slice(0, n) : [];
   while (att.length < n) att.push(false);
   const dem = Array.isArray(r.demerit) ? r.demerit.slice(0, n) : [];
@@ -1223,7 +1223,7 @@ function renderGradeDates() {
   const grid = $('gDatesGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  const n = Math.max(1, datesUsed.length || 8);
+  const n = Math.max(1, gradeDates.length || 8);
   for (let i = 0; i < n; i++) {
     const box = document.createElement('div');
     box.className = 'ge-date-box';
@@ -1246,7 +1246,7 @@ function renderGradeDates() {
 function renderGrades() {
   const thead = $('gThead'), tbody = $('gTbody');
   if (!thead || !tbody) return;
-  const n = Math.max(1, datesUsed.length || 8);
+  const n = Math.max(1, gradeDates.length || 8);
   const q = ($('gSearch')?.value || '').trim().toLowerCase();
   gradeFiltered = gradeRows.map((r, i) => ({ r, i })).filter(({ r }) => {
     if (!q) return true;
