@@ -645,14 +645,40 @@ function renderAttendance() {
     '<td class="actions"><button class="edit-att">Edit</button></td></tr>'
   ).join('');
 }
+function allPlatoonOptions(extra) {
+  const s = new Set(PLATOONS.filter(Boolean));
+  people.forEach((p) => { if (p.platoon) s.add(p.platoon); });
+  gradeRows.forEach((g) => { if (g.designation) s.add(g.designation.trim()); });
+  sitePlatoons.forEach((pl) => { if (pl.name) s.add(pl.name.trim()); });
+  if (extra) s.add(extra);
+  return [''].concat(Array.from(s).filter(Boolean).sort());
+}
+function syncPlatoonsFromGrades() {
+  if (!people.length || !gradeRows.length) return;
+  const byName = new Map();
+  gradeRows.forEach((g) => {
+    if (g.name && g.designation) byName.set(g.name.trim().toLowerCase(), g.designation.trim());
+  });
+  let changed = false;
+  people.forEach((p) => {
+    const d = p.name ? byName.get(p.name.trim().toLowerCase()) : '';
+    if (d && !p.platoon) {
+      p.platoon = d;
+      p._k = (p.id + ' ' + p.name + ' ' + p.platoon).toLowerCase();
+      changed = true;
+    }
+  });
+  if (changed) { updatePlatoonFilter(); render(); renderDashboard(); }
+}
 function render() {
   const q = $('search').value.trim().toLowerCase();
   rows = people.filter((p) => p.id && (!q || p._k.includes(q)));
   const part = rows.slice(0, shown);
   $('count').textContent = '(' + rows.length + (rows.length !== people.length ? ' of ' + people.length : '') + ')';
   $('empty').hidden = rows.length > 0; $('more').hidden = rows.length <= shown;
+  const plList = allPlatoonOptions();
   $('tbody').innerHTML = part.map((p) => {
-    const opts = Array.from(new Set(PLATOONS.concat(p.platoon ? [p.platoon] : []))).map((pl) =>
+    const opts = (p.platoon && !plList.includes(p.platoon) ? plList.concat([p.platoon]) : plList).map((pl) =>
       '<option value="' + esc(pl) + '"' + (p.platoon === pl ? ' selected' : '') + '>' + esc(pl || '--') + '</option>'
     ).join('');
     return '<tr data-id="' + esc(p.id) + '"><td><input type="checkbox" class="pick" aria-label="Select ' + esc(p.name) + '"' + (sel.has(p.id) ? ' checked' : '') + '></td>' +
@@ -1389,6 +1415,7 @@ async function loadGrades(sem) {
   gradeRows = rawRows.map((r, i) => normGradeRow(r, i));
   renderGradeDates();
   renderGrades();
+  syncPlatoonsFromGrades();
   if (seededFrom1st) toast('Loaded cadet names from 1st Sem for 2nd Sem (independent & ready to edit/save).');
 }
 
