@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   nav.className = 'sb';
   nav.setAttribute('aria-label', 'Sidebar navigation');
   nav.innerHTML =
-    '<div class="sb-top"><b>CHMSU ROTC Unit</b><button type="button" class="sb-close" aria-label="Close menu">&times;</button></div>' +
+    '<div class="sb-top"><div style="display:flex;align-items:center;gap:10px"><img src="' + LOGO_ROTC + '" alt="Hard Corps Society seal" style="width:36px;height:36px;border-radius:50%;border:1.5px solid #f6c945;background:#fff;flex:none"><b>CHMSU ROTC Unit</b></div><button type="button" class="sb-close" aria-label="Close menu">&times;</button></div>' +
     '<a href="/" class="' + (isOn('/') ? 'on' : '') + '">Home</a>' +
     '<a href="/qr-id/" class="' + (isOn('/qr-id/') ? 'on' : '') + '">Cadet QR ID</a>' +
     '<a href="/platoons/" class="' + (isOn('/platoons/') ? 'on' : '') + '">Designated Platoons</a>' +
