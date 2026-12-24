@@ -45,7 +45,7 @@
   .act-head a:hover { text-decoration:underline; }
   .act-grid { display:grid; gap:20px; grid-template-columns:1fr; align-items:start; }
   @media (min-width:860px) { .act-grid { grid-template-columns:1.15fr .85fr; } }
-  .feat-card { cursor:pointer; background:rgba(0,0,0,.22); border:1.5px solid var(--line); border-radius:16px; overflow:hidden; transition:.15s; }
+  .feat-card { display:block; text-decoration:none; cursor:pointer; background:rgba(0,0,0,.22); border:1.5px solid var(--line); border-radius:16px; overflow:hidden; transition:.15s; }
   .feat-card:hover { border-color:var(--gold); }
   .feat-img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:rgba(0,0,0,.35); }
   .feat-body { padding:14px 16px; }
@@ -54,19 +54,12 @@
   .feat-body p { margin:0; color:var(--muted); font-size:.88rem; }
   .more-title { font-size:1rem; font-weight:700; color:#fff; margin:0 0 10px; }
   .more-list { display:grid; gap:12px; }
-  .mini-card { cursor:pointer; display:grid; grid-template-columns:132px 1fr; gap:12px; align-items:center; background:rgba(0,0,0,.22); border:1.5px solid var(--line); border-radius:14px; padding:8px; transition:.15s; }
+  .mini-card { text-decoration:none; cursor:pointer; display:grid; grid-template-columns:132px 1fr; gap:12px; align-items:center; background:rgba(0,0,0,.22); border:1.5px solid var(--line); border-radius:14px; padding:8px; transition:.15s; }
   .mini-card:hover { border-color:var(--gold); }
   .mini-img { width:132px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; display:block; background:rgba(0,0,0,.35); }
   .mini-card h4 { margin:0 0 4px; font-size:.93rem; color:#fff; line-height:1.3; }
   .mini-card small { color:var(--muted); font-size:.78rem; }
   .ph-img { display:grid; place-items:center; color:var(--gold); font-family:"Alfa Slab One", Georgia, serif; font-size:1.1rem; text-align:center; padding:12px; }
-  .act-modal { position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:16px; background:rgba(6,33,15,.88); }
-  .act-modal[hidden] { display:none; }
-  .act-modal-card { width:min(100%,560px); background:#0d3118; border:2px solid var(--gold); border-radius:18px; overflow:hidden; box-shadow:0 18px 48px rgba(0,0,0,.65); }
-  .act-modal-card img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; }
-  .act-modal-body { padding:18px; }
-  .act-modal-body h3 { margin:4px 0 8px; color:#fff; font-size:1.2rem; }
-  .act-modal-body p { margin:0 0 14px; color:var(--muted); font-size:.95rem; }
 
   .hero-badge { display:inline-block; width:fit-content; padding:4px 12px; border-radius:99px; font-size:.76rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
                 background:rgba(246,201,69,.18); color:var(--gold); border:1px solid rgba(246,201,69,.45); }
@@ -208,21 +201,6 @@
     </div>
   </section>
 
-  <div id="actModal" class="act-modal" hidden>
-    <div class="act-modal-card">
-      <img id="amImg" alt="" hidden>
-      <div class="act-modal-body">
-        <small id="amDate" style="color:var(--gold);font-weight:700"></small>
-        <h3 id="amTitle"></h3>
-        <p id="amSum"></p>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end">
-          <a id="amFb" class="btn-cta" href="#" target="_blank" rel="noopener noreferrer" hidden>View on Facebook &nearr;</a>
-          <button type="button" id="amClose" class="btn-ghost" style="cursor:pointer">Close</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <footer>
     <div><b>CHMSU ROTC Unit</b> · Talisay City, Negros Occidental</div>
     <div class="f-links">
@@ -257,36 +235,20 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
     ? '<img class="' + cls + '" src="' + esc(a.photo_url) + '" alt="' + esc(a.title) + '" onerror="this.outerHTML=\'<div class=\\\'' + cls + ' ph-img\\\'>CHMSU ROTC</div>\'">'
     : '<div class="' + cls + ' ph-img">CHMSU ROTC</div>';
 
+  const FB_FALLBACK = 'https://www.facebook.com/chmsurumainofficialpage';
+  const postUrl = (a) => (a && /^https?:\/\//i.test(a.fb_url || '')) ? a.fb_url : FB_FALLBACK;
+
   const feat = acts[0];
   document.getElementById('featWrap').innerHTML =
-    '<article class="feat-card" data-ai="0">' + imgHtml(feat, 'feat-img') +
+    '<a class="feat-card" href="' + esc(postUrl(feat)) + '" target="_blank" rel="noopener noreferrer">' + imgHtml(feat, 'feat-img') +
     '<div class="feat-body"><small>' + esc(feat.event_date || 'Unit Update') + '</small><h3>' + esc(feat.title) + '</h3>' +
-    (feat.summary ? '<p>' + esc(feat.summary) + '</p>' : '') + '</div></article>';
+    (feat.summary ? '<p>' + esc(feat.summary) + '</p>' : '') + '</div></a>';
 
   const rest = acts.slice(1, 4);
-  document.getElementById('moreWrap').innerHTML = rest.map((a, idx) =>
-    '<article class="mini-card" data-ai="' + (idx + 1) + '">' + imgHtml(a, 'mini-img') +
-    '<div><h4>' + esc(a.title) + '</h4><small>' + esc(a.event_date || 'Unit Update') + '</small></div></article>'
+  document.getElementById('moreWrap').innerHTML = rest.map((a) =>
+    '<a class="mini-card" href="' + esc(postUrl(a)) + '" target="_blank" rel="noopener noreferrer">' + imgHtml(a, 'mini-img') +
+    '<div><h4>' + esc(a.title) + '</h4><small>' + esc(a.event_date || 'Unit Update') + '</small></div></a>'
   ).join('');
-
-  function openAct(i) {
-    const a = acts[i]; if (!a) return;
-    const img = document.getElementById('amImg');
-    if (a.photo_url) { img.src = a.photo_url; img.alt = a.title; img.hidden = false; } else { img.hidden = true; }
-    document.getElementById('amDate').textContent = a.event_date || 'CHMSU ROTC Unit';
-    document.getElementById('amTitle').textContent = a.title;
-    document.getElementById('amSum').textContent = a.summary || '';
-    const fb = document.getElementById('amFb');
-    if (a.fb_url) { fb.href = a.fb_url; fb.hidden = false; } else { fb.hidden = true; }
-    document.getElementById('actModal').hidden = false;
-  }
-  document.querySelector('.act-grid').addEventListener('click', (e) => {
-    const c = e.target.closest('[data-ai]'); if (c) openAct(Number(c.dataset.ai));
-  });
-  document.getElementById('amClose').onclick = () => { document.getElementById('actModal').hidden = true; };
-  document.getElementById('actModal').addEventListener('click', (e) => {
-    if (e.target.id === 'actModal') document.getElementById('actModal').hidden = true;
-  });
 })();
 </script>
 </body>
