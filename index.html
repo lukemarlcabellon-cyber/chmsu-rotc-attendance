@@ -241,7 +241,7 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
 (async function () {
   let acts = [];
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/activities?select=*&order=sort_order.asc,id.asc', {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/activities?select=*&order=sort_order.asc,id.desc', {
       headers: { apikey: SUPABASE_ANON_KEY }
     });
     if (res.ok) acts = await res.json();
@@ -254,7 +254,7 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
   }
 
   const imgHtml = (a, cls) => a.photo_url
-    ? '<img class="' + cls + '" src="' + esc(a.photo_url) + '" alt="' + esc(a.title) + '">'
+    ? '<img class="' + cls + '" src="' + esc(a.photo_url) + '" alt="' + esc(a.title) + '" onerror="this.outerHTML=\'<div class=\\\'' + cls + ' ph-img\\\'>CHMSU ROTC</div>\'">'
     : '<div class="' + cls + ' ph-img">CHMSU ROTC</div>';
 
   const feat = acts[0];

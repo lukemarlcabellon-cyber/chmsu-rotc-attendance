@@ -775,7 +775,7 @@ function adminGetSiteData_() {
   if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
   const platoons = supabaseRequest_(cfg, 'get', '/rest/v1/platoons?select=*&order=sort_order.asc,id.asc') || [];
   const orgNodes = supabaseRequest_(cfg, 'get', '/rest/v1/org_nodes?select=*&order=sort_order.asc,id.asc') || [];
-  const activities = supabaseRequest_(cfg, 'get', '/rest/v1/activities?select=*&order=sort_order.asc,id.asc') || [];
+  const activities = supabaseRequest_(cfg, 'get', '/rest/v1/activities?select=*&order=sort_order.asc,id.desc') || [];
   return { success: true, code: 'OK', platoons: platoons, orgNodes: orgNodes, activities: activities };
 }
 
