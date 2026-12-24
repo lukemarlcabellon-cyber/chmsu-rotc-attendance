@@ -438,6 +438,7 @@ $('q').addEventListener('input', () => {
   const q = $('q').value.trim();
   $('clear').classList.toggle('show', !!$('q').value);
   if (q.length < 3) { token++; $('list').innerHTML = ''; setStep(1); return setStatus(q ? 'Keep typing, at least 3 letters.' : ''); }
+  setStatus('Searching roster...', false, false, true);
   timer = setTimeout(() => search(q), 400);
 });
 $('q').addEventListener('keydown', (e) => {

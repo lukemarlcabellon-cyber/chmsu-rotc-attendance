@@ -349,6 +349,24 @@ function publicSearch_(q) {
       if (words.every(function (w) { return lower.indexOf(w) !== -1; })) people.push({ id: id, name: name });
     }
   }
+  if (people.length < 8 && supabaseConfig_()) {
+    try {
+      const seen = {};
+      people.forEach(function (p) { seen[p.name.toLowerCase()] = true; });
+      const res = supabaseRequest_('GET', '/rest/v1/cadet_grades?select=nr,name&name=ilike.*' + encodeURIComponent(words[0]) + '*&limit=40');
+      if (Array.isArray(res)) {
+        for (let i = 0; i < res.length && people.length < 8; i++) {
+          const nm = String(res[i].name || '').trim();
+          const lower = nm.toLowerCase();
+          if (!nm || seen[lower]) continue;
+          if (words.every(function (w) { return lower.indexOf(w) !== -1; })) {
+            seen[lower] = true;
+            people.push({ id: String(res[i].nr || 'CADET'), name: nm });
+          }
+        }
+      }
+    } catch (_) {}
+  }
   return { success: true, code: 'OK', people: people };
 }
 
