@@ -359,34 +359,32 @@ const ADMIN = { QR_PX: 180, ROW_HEIGHT: 190, COL_WIDTH: 190, MAX_BATCH: 200, MAX
 const ID_RE = /^[A-Za-z0-9._\-]{1,40}$/;
 
 function handleAdmin_(body) {
-  const cache = CacheService.getScriptCache();
-  const fails = parseInt(cache.get('admin_fails') || '0', 10);
-  if (fails >= ADMIN.MAX_FAILS) {
-    return { success: false, code: 'LOCKED', message: 'Too many wrong keys. Try again in 15 minutes.' };
+  const cfg = supabaseConfig_();
+  if (!cfg) {
+    return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
   }
-  const expected = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
-  if (!expected) {
-    return { success: false, code: 'ADMIN_DISABLED', message: 'Admin is off. Add a Script Property named ADMIN_KEY first.' };
+  const token = String(body.accessToken || '').trim();
+  if (!token) {
+    return { success: false, code: 'UNAUTHORIZED', message: 'Please sign in with Google.' };
   }
-  if (String(body.adminKey || '') !== expected) {
-    cache.put('admin_fails', String(fails + 1), 900);   // lock out brute-force guessing for 15 min
-    return { success: false, code: 'UNAUTHORIZED', message: 'Wrong admin key.' };
+  const auth = verifySupabaseGoogleAdmin_(cfg, token);
+  if (!auth.ok) {
+    return { success: false, code: 'UNAUTHORIZED', message: auth.message };
   }
-  cache.remove('admin_fails');
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     switch (body.action) {
-      case 'admin_list':          return adminList_();
-      case 'admin_add':           return adminAdd_(body);
-      case 'admin_delete':        return adminDelete_(body);
-      case 'admin_sync':          return adminSync_();
-      case 'admin_set_platoon':   return adminSetPlatoon_(body);
-      case 'admin_attendance':    return adminAttendance_(body);
-      case 'admin_att_edit':      return adminAttEdit_(body);
-      case 'admin_sync_supabase': return adminSyncSupabase_();
-      case 'admin_get_site_data': return adminGetSiteData_();
+      case 'admin_list':            return adminList_();
+      case 'admin_add':             return adminAdd_(body);
+      case 'admin_delete':          return adminDelete_(body);
+      case 'admin_sync':            return adminSync_();
+      case 'admin_set_platoon':     return adminSetPlatoon_(body);
+      case 'admin_attendance':      return adminAttendance_(body);
+      case 'admin_att_edit':        return adminAttEdit_(body);
+      case 'admin_sync_supabase':   return adminSyncSupabase_();
+      case 'admin_get_site_data':   return adminGetSiteData_();
       case 'admin_save_platoons':   return adminSavePlatoons_(body);
       case 'admin_save_org':        return adminSaveOrg_(body);
       case 'admin_save_activities': return adminSaveActivities_(body);
@@ -395,6 +393,35 @@ function handleAdmin_(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function verifySupabaseGoogleAdmin_(cfg, accessToken) {
+  const cache = CacheService.getScriptCache();
+  const tokHash = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, accessToken)).slice(0, 24);
+  const cachedEmail = cache.get('adm_ok_' + tokHash);
+  if (cachedEmail) return { ok: true, email: cachedEmail };
+
+  const res = UrlFetchApp.fetch(cfg.url + '/auth/v1/user', {
+    method: 'get',
+    headers: { apikey: cfg.key, Authorization: 'Bearer ' + accessToken },
+    muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) {
+    return { ok: false, message: 'Session expired or invalid. Please sign in with Google again.' };
+  }
+  const user = JSON.parse(res.getContentText() || '{}');
+  const email = String(user.email || '').trim().toLowerCase();
+  if (!email) {
+    return { ok: false, message: 'Invalid Supabase user session.' };
+  }
+
+  // Check Supabase public.admin_users table
+  const allowed = supabaseRequest_(cfg, 'get', '/rest/v1/admin_users?email=eq.' + encodeURIComponent(email) + '&select=email') || [];
+  if (!allowed.length) {
+    return { ok: false, message: 'Access denied for ' + email + '. Ask the Unit Admin to add your Gmail to Supabase admin_users.' };
+  }
+  cache.put('adm_ok_' + tokHash, email, 300);
+  return { ok: true, email: email };
 }
 
 function adminList_() {

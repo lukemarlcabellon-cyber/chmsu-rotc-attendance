@@ -93,3 +93,18 @@ create policy "Public read activities" on public.activities for select to anon, 
 grant select on public.activities to anon, authenticated;
 grant select, insert, update, delete on public.activities to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- Admin Google-login allowlist (only emails here can access /admin/)
+create table if not exists public.admin_users (
+  email text primary key,
+  role text not null default 'admin',
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_users enable row level security;
+grant select, insert, update, delete on public.admin_users to service_role;
+
+-- Seed initial unit admin email (add more officer Gmail accounts here anytime)
+insert into public.admin_users (email, role)
+values ('chmsurotcunits1@gmail.com', 'admin')
+on conflict (email) do nothing;
