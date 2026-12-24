@@ -773,15 +773,16 @@ function render() {
   if ($('stMissBox')) $('stMissBox').classList.toggle('warn', miss > 0);
   bar();
 }
+function rowSelKey(r, i) {
+  const pm = r.name ? people.find(p => p.name.trim().toLowerCase() === r.name.trim().toLowerCase()) : null;
+  return (pm && pm.id) ? pm.id : ('row:' + i);
+}
 function bar() {
   if ($('bulk')) $('bulk').hidden = !sel.size;
   if ($('selN')) $('selN').textContent = sel.size;
   if ($('stSel')) $('stSel').textContent = sel.size;
   const pa = $('gPickAll');
-  if (pa) pa.checked = gradeFiltered.length > 0 && gradeFiltered.every(({ r }) => {
-    const pm = people.find(p => p.name.trim().toLowerCase() === r.name.trim().toLowerCase());
-    return pm && sel.has(pm.id);
-  });
+  if (pa) pa.checked = gradeFiltered.length > 0 && gradeFiltered.every(({ r, i }) => sel.has(rowSelKey(r, i)));
 }
 
 // ---------- Add people: parse + validate BEFORE calling the backend ----------
@@ -837,25 +838,50 @@ function addPeople() {
 // ---------- Bulk + single actions ----------
 async function removeMany(list) {
   const wipe = $('delHistory').checked;
-  if (!confirm('Delete ' + (list.length === 1 ? list[0].name + ' (' + list[0].id + ')' : list.length + ' people') + ' from the Roster?' +
+  if (!confirm('Delete ' + (list.length === 1 ? list[0].name + ' (' + list[0].id + ')' : list.length + ' cadet(s)') + ' from the Roster & Table?' +
       (wipe ? '\n\nTheir attendance records will be deleted too.' : '\n\nPast attendance records are kept.'))) return;
   let n = 0, rec = 0;
-  for (const p of list) {                       // one at a time: each delete shifts sheet rows
-    if (list.length > 1) notify('Deleting ' + (n + 1) + ' of ' + list.length + '...');
-    const d = await api('admin_delete', { id: p.id, deleteHistory: wipe });
-    if (!d.success) { notify((d.message || 'Delete failed') + ' Stopped after ' + n + '.', 'err'); break; }
-    n++; rec += d.historyDeleted || 0; sel.delete(p.id);
+  const rmIdx = new Set();
+  for (const p of list) {
+    if (p._rowIdx !== undefined) rmIdx.add(p._rowIdx);
+    if (p._inRoster) {
+      if (list.length > 1) notify('Deleting ' + (n + 1) + ' of ' + list.length + '...');
+      const d = await api('admin_delete', { id: p.id, deleteHistory: wipe });
+      if (!d.success) { notify((d.message || 'Delete failed') + ' Stopped after ' + n + '.', 'err'); break; }
+      n++; rec += d.historyDeleted || 0;
+    }
+    sel.delete(p._skey || p.id);
   }
-  if (n) notify('Deleted ' + n + ' ' + (n === 1 ? 'person' : 'people') + (rec ? ' and ' + rec + ' attendance row(s)' : '') + '.');
-  await loadPeople();
+  if (rmIdx.size) {
+    gradeRows = gradeRows.filter((_, idx) => !rmIdx.has(idx));
+    renderGrades();
+  }
+  if (n || rmIdx.size) notify(`Removed ${rmIdx.size || n} cadet(s)` + (n ? ` (${n} from Google Sheet` + (rec ? `, ${rec} attendance rows` : '') + ')' : '') + '.');
+  if (n) await loadPeople();
 }
 async function downloadMany(list) {
   for (let i = 0; i < list.length; i++) { notify('Downloading ' + (i + 1) + ' of ' + list.length + '...'); await download(list[i]); await new Promise((r) => setTimeout(r, 300)); }
   notify('Downloaded ' + list.length + ' card(s). If some are missing, allow multiple downloads for this site.', 'warn');
 }
-const picked = () => people.filter((p) => sel.has(p.id));
+const picked = () => {
+  const byLower = new Map(people.map(p => [p.name.trim().toLowerCase(), p]));
+  const out = [];
+  gradeRows.forEach((r, i) => {
+    const pm = r.name ? byLower.get(r.name.trim().toLowerCase()) : null;
+    const skey = (pm && pm.id) ? pm.id : ('row:' + i);
+    if (sel.has(skey)) out.push({ id: (pm && pm.id) || String(r.nr || i + 1), name: r.name, _rowIdx: i, _inRoster: !!(pm && pm.id), _skey: skey });
+  });
+  if (!out.length && !gradeRows.length) {
+    people.forEach(p => { if (sel.has(p.id)) out.push({ id: p.id, name: p.name, _inRoster: true, _skey: p.id }); });
+  }
+  return out;
+};
 function printCards() {
-  const list = sel.size ? picked() : rows;           // selection first, otherwise everyone matching the search
+  const byLower = new Map(people.map(p => [p.name.trim().toLowerCase(), p]));
+  const list = sel.size ? picked() : (gradeFiltered.length ? gradeFiltered.map(({ r, i }) => {
+    const pm = r.name ? byLower.get(r.name.trim().toLowerCase()) : null;
+    return { id: (pm && pm.id) || String(r.nr || i + 1), name: r.name };
+  }) : rows);
   if (!list.length) return notify('Nothing to print.', 'warn');
   const sheet = $('printSheet'); sheet.innerHTML = '';
   list.forEach((p) => { const c = document.createElement('canvas'); drawCard(c, p.id, p.name, 8); sheet.appendChild(c); });
@@ -890,7 +916,7 @@ $('btnCsv').onclick = () => {
 if ($('btnRefresh')) $('btnRefresh').onclick = () => run(async () => { await loadPeople(); await loadAttendance(); });
 $('bDl').onclick = () => run(() => downloadMany(picked()));
 $('bDel').onclick = () => run(() => removeMany(picked()));
-$('bClear').onclick = () => { sel.clear(); render(); };
+$('bClear').onclick = () => { sel.clear(); render(); renderGrades(); };
 
 // ---------- Tabs, Attendance Filters, Edit Modal, Excel/PDF Export, Supabase Sync ----------
 function switchAdminView(tab, sub) {
@@ -1362,11 +1388,12 @@ function renderGrades() {
   </tr>`;
 
   if ($('gPickAll')) $('gPickAll').onchange = (e) => {
-    gradeFiltered.forEach(({ r }) => {
-      const pm = people.find(p => p.name.trim().toLowerCase() === r.name.trim().toLowerCase());
-      if (pm) e.target.checked ? sel.add(pm.id) : sel.delete(pm.id);
+    const check = e.target.checked;
+    gradeFiltered.forEach(({ r, i }) => {
+      const skey = rowSelKey(r, i);
+      check ? sel.add(skey) : sel.delete(skey);
     });
-    renderGrades();
+    tbody.querySelectorAll('.g-pick').forEach(cb => { cb.checked = check; });
     bar();
   };
 
@@ -1406,6 +1433,7 @@ function renderGrades() {
     const c = calcGradeRow(r);
     const pm = r.name ? byLowerName.get(r.name.trim().toLowerCase()) : null;
     const pid = pm ? pm.id : '';
+    const skey = pid || ('row:' + i);
     const desVal = (r.designation || (pm && pm.platoon) || '').trim();
     const rowPlList = desVal && !plList.includes(desVal) ? plList.concat([desVal]) : plList;
     const plOpts = rowPlList.map(pl => `<option value="${esc(pl)}"${desVal === pl ? ' selected' : ''}>${esc(pl || '--')}</option>`).join('');
@@ -1413,7 +1441,7 @@ function renderGrades() {
     const attCells = r.attendance.map((v, k) => `<td><input type="checkbox" data-gi="${i}" data-ak="${k}" ${v ? 'checked' : ''}></td>`).join('');
     const demCells = r.demerit.map((v, k) => `<td><input type="number" min="0" max="5" step="1" class="ge-inp ge-num" data-gi="${i}" data-dk="${k}" value="${esc(v)}"></td>`).join('');
     tr.innerHTML = `
-      <td><input type="checkbox" class="g-pick" data-pid="${esc(pid)}" ${pid && sel.has(pid) ? 'checked' : ''} ${pid ? '' : 'disabled title="Save/Sync to Roster first to select"'}></td>
+      <td><input type="checkbox" class="g-pick" data-skey="${esc(skey)}" ${sel.has(skey) ? 'checked' : ''}></td>
       <td><input class="ge-inp ge-num" data-gi="${i}" data-f="nr" value="${esc(r.nr)}"></td>
       <td class="ge-sticky"><input class="ge-inp ge-txt" data-gi="${i}" data-f="name" value="${esc(r.name)}"></td>
       <td><select class="ge-pl" data-gi="${i}" data-gpl="${i}">${plOpts}</select></td>
@@ -1451,9 +1479,9 @@ function renderGrades() {
   };
 
   tbody.querySelectorAll('.g-pick').forEach(cb => cb.onchange = () => {
-    const pid = cb.dataset.pid;
-    if (!pid) return;
-    cb.checked ? sel.add(pid) : sel.delete(pid);
+    const skey = cb.dataset.skey;
+    if (!skey) return;
+    cb.checked ? sel.add(skey) : sel.delete(skey);
     bar();
   });
   tbody.querySelectorAll('[data-gpl]').forEach(selEl => selEl.onchange = () => {
