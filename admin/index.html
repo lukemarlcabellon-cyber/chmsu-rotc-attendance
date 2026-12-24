@@ -96,7 +96,28 @@ select:focus,input[type=date]:focus{border-color:var(--gold);outline:0}
 .ge-tbl thead th input.ge-th-inp{width:74px;padding:4px 5px;font-size:.7rem;font-weight:700;text-align:center;text-transform:uppercase;background:rgba(244,196,48,.12);border:1px solid rgba(244,196,48,.35);border-radius:6px;color:var(--gold);font-family:Bitter,Georgia,serif}
 .ge-tbl thead th.ge-sticky input.ge-th-inp{width:100%;min-width:150px;text-align:left}
 .ge-tbl thead th input.ge-th-inp:focus{outline:none;border-color:var(--gold);background:rgba(244,196,48,.24)}
-.ge-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.ge-toolbar{display:grid;gap:10px;margin-bottom:14px}
+.ge-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.ge-group{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.ge-group-lbl{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-right:4px;font-weight:700}
+.ge-bar button,.ge-bar .btn{padding:8px 12px;font-size:.82rem;border-radius:9px}
+.ge-pl{padding:5px 7px;font-size:.78rem;border-radius:6px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--text);min-width:105px}
+.ge-qr-mini{width:40px;height:auto;border-radius:4px;background:#fff;cursor:pointer;display:block;margin:0 auto}
+.menu-btn{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:11px;border:1.5px solid var(--line);background:rgba(255,255,255,.07);color:var(--text);cursor:pointer;flex:none}
+.menu-btn:hover{border-color:var(--gold);background:rgba(244,196,48,.14)}
+.menu-btn svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.3;fill:none;stroke-linecap:round}
+.adm-drawer-bg{position:fixed;inset:0;z-index:60;background:rgba(3,18,8,.7);backdrop-filter:blur(3px)}
+.adm-drawer-bg[hidden]{display:none}
+.adm-drawer{position:fixed;top:0;left:0;bottom:0;z-index:61;width:min(82vw,295px);background:#0a2613;border-right:2px solid var(--gold);padding:18px 14px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;box-shadow:12px 0 36px rgba(0,0,0,.6)}
+.adm-drawer[hidden]{display:none}
+.adm-drawer-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.adm-drawer-head b{font-family:"Alfa Slab One",Georgia,serif;color:var(--gold);font-size:1.05rem;font-weight:400}
+.adm-nav-btn{width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--text);font-size:.92rem;font-weight:700;cursor:pointer}
+.adm-nav-btn:hover{background:rgba(255,255,255,.07);border-color:var(--line)}
+.adm-nav-btn.on{background:var(--gold);color:#10281a;border-color:var(--gold)}
+.adm-nav-sub{padding-left:24px;font-size:.85rem;font-weight:600;color:var(--muted)}
+.adm-nav-sub.on{background:rgba(244,196,48,.16);color:var(--gold);border-color:var(--gold)}
+.adm-drawer-sep{height:1px;background:var(--line);margin:8px 0}
 .ge-calc{font-weight:700;color:var(--gold);background:rgba(244,196,48,.06)}
 .ge-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:12px}
 .ge-date-box{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
@@ -167,10 +188,33 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
     </div>
   </div>
 
+  <!-- ============ ADMIN SIDEBAR DRAWER ============ -->
+  <div id="admDrawerBg" class="adm-drawer-bg" hidden></div>
+  <nav id="admDrawer" class="adm-drawer" aria-label="Admin sidebar" hidden>
+    <div class="adm-drawer-head">
+      <b>CHMSU ROTC Admin</b>
+      <button type="button" id="admDrawerClose" aria-label="Close menu" style="padding:5px 10px;font-size:1rem">&times;</button>
+    </div>
+    <button type="button" class="adm-nav-btn on" data-nav-tab="dash">Dashboard</button>
+    <button type="button" class="adm-nav-btn" data-nav-tab="cag" data-nav-sub="att">Cadets, Attendance &amp; Grades</button>
+    <button type="button" class="adm-nav-btn adm-nav-sub" data-nav-tab="cag" data-nav-sub="att">&bull; Live Attendance</button>
+    <button type="button" class="adm-nav-btn adm-nav-sub" data-nav-tab="cag" data-nav-sub="grades">&bull; Roster, QR &amp; Grades</button>
+    <button type="button" class="adm-nav-btn adm-nav-sub" data-nav-tab="cag" data-nav-sub="platoons">&bull; Designated Platoons</button>
+    <button type="button" class="adm-nav-btn" data-nav-tab="site">Unit Site (Activities &amp; Org)</button>
+    <button type="button" class="adm-nav-btn" data-nav-tab="hybrid">Database &amp; Sync</button>
+    <div class="adm-drawer-sep"></div>
+    <a class="btn" href="/scanner/" style="text-align:left;padding:10px 12px;font-size:.88rem">Open Scanner</a>
+    <button type="button" id="admDrawerRefresh" class="adm-nav-btn" style="font-size:.88rem">Refresh Data</button>
+    <button type="button" id="admDrawerLogout" class="adm-nav-btn" style="font-size:.88rem;color:#fca5a5">Sign out</button>
+  </nav>
+
   <!-- ============ APP ============ -->
   <div id="app" hidden>
     <div class="top">
-      <h1>CHMSU ROTC Admin</h1>
+      <div class="row" style="margin:0;gap:10px">
+        <button type="button" id="admMenuBtn" class="menu-btn" aria-label="Toggle admin sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <h1>CHMSU ROTC Admin</h1>
+      </div>
       <div class="btns">
         <span id="userPill" class="user-pill" hidden></span>
         <a class="btn" href="/scanner/">Open scanner</a>
@@ -216,8 +260,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
     <div id="tab-cag" class="tab-pane" hidden>
       <div class="subtabs" role="tablist" aria-label="Cadet records views">
         <button type="button" class="on" data-sub="att">Live Attendance</button>
-        <button type="button" data-sub="grades">Semester Grades</button>
-        <button type="button" data-sub="roster">Roster &amp; QR Cards</button>
+        <button type="button" data-sub="grades">Roster, QR &amp; Grades</button>
         <button type="button" data-sub="platoons">Designated Platoons</button>
       </div>
 
@@ -256,38 +299,98 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 
       <div id="sub-grades" class="sub-pane" hidden>
         <div class="panel">
-          <div style="margin-bottom:12px">
-            <h2>Semester Grade Encoding</h2>
-            <p class="hint" style="margin:3px 0 0">Edit Attendance (30%), Demerit (30%), and Midterm/Endterm Exams (40%) per semester. Importing Excel automatically updates Platoons &amp; Grades.</p>
-          </div>
-          <div class="ge-toolbar">
-            <select id="gSem" style="min-width:140px">
-              <option value="1st">1st Semester</option>
-              <option value="2nd">2nd Semester</option>
-            </select>
-            <input id="gAy" type="text" value="2026-2027" placeholder="AY e.g. 2026-2027" style="width:120px">
-            <button type="button" id="gLoad">Load</button>
-            <label class="btn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:.86rem">
-              Import Excel (.xlsx)
-              <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
-            </label>
-            <button type="button" id="gAddRow">+ Add Cadet</button>
-            <button type="button" id="gAddCol" title="Add another training date/session column">+ Add Session</button>
-            <button type="button" id="gRemCol" title="Remove the last training date/session column">- Remove Session</button>
-            <button type="button" id="gSyncQr" title="Match Live QR Attendance scans into the session columns">Sync QR Scans &rarr; Grades</button>
-            <button type="button" id="gTemplate" title="Download an Excel template pre-filled with cadet names &amp; attendance from the Database">Download Template (.xlsx)</button>
-            <button type="button" id="gSave" class="primary">Save to Database</button>
-            <button type="button" id="gExport" class="good">Export Exact Excel (.xlsx)</button>
+          <div class="top" style="margin-bottom:10px">
+            <div>
+              <h2>Roster, QR Cards &amp; Semester Grades</h2>
+              <p class="hint" style="margin:3px 0 0">Manage cadets, QR IDs, platoons, attendance (30%), demerit (30%), and exams (40%) in one place.</p>
+            </div>
+            <div class="btns">
+              <button type="button" id="gAddRow" class="good">+ Add Cadet</button>
+              <button type="button" id="gSave" class="primary">Save to Database</button>
+            </div>
           </div>
 
+          <div class="ge-toolbar">
+            <div class="ge-bar">
+              <div class="ge-group">
+                <span class="ge-group-lbl">Semester</span>
+                <select id="gSem" style="min-width:135px;padding:7px 10px;font-size:.86rem">
+                  <option value="1st">1st Semester</option>
+                  <option value="2nd">2nd Semester</option>
+                </select>
+                <input id="gAy" type="text" value="2026-2027" placeholder="AY e.g. 2026-2027" style="width:115px;padding:7px 10px;font-size:.86rem">
+                <button type="button" id="gLoad">Load</button>
+              </div>
+              <div class="ge-group">
+                <span class="ge-group-lbl">Sessions</span>
+                <button type="button" id="gSyncQr" title="Match Live QR Attendance scans into the session columns">Sync QR Scans &rarr; Grades</button>
+                <button type="button" id="gAddCol" title="Add another training date/session column">+ Add Session</button>
+                <button type="button" id="gRemCol" title="Remove the last training date/session column">- Remove</button>
+              </div>
+            </div>
+
+            <div class="ge-bar">
+              <div class="ge-group">
+                <span class="ge-group-lbl">Excel</span>
+                <label class="btn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px">
+                  Import Excel (.xlsx)
+                  <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
+                </label>
+                <button type="button" id="gTemplate" title="Download an Excel template pre-filled with cadet names &amp; attendance from the Database">Download Template</button>
+                <button type="button" id="gExport" class="good">Export Exact Excel (.xlsx)</button>
+              </div>
+              <div class="ge-group">
+                <span class="ge-group-lbl">Roster &amp; QR</span>
+                <button id="btnSync" type="button" title="Sync Google Sheet IDs/QR and mirror to Database">Sync Sheet &amp; Database</button>
+                <button id="btnPrint" type="button" title="Prints the selected cadets, or everyone matching the filter">Print QR Cards</button>
+                <button id="btnCsv" type="button" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
+              </div>
+            </div>
+          </div>
+
+          <details style="margin-bottom:10px">
+            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Bulk Add Cadets to Sheet &amp; Grades (Paste List)</summary>
+            <div style="margin-top:10px">
+              <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes | Alpha   (optional ID and Platoon)"></textarea>
+              <div id="preview" aria-live="polite"></div>
+              <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). Optional 3rd column sets Platoon (e.g. <code>Ana Cruz | Alpha</code>).</div>
+              <div class="row">
+                <button id="btnAdd" type="button" class="good">Add to Google Sheet</button>
+              </div>
+            </div>
+          </details>
+
           <details style="margin-bottom:12px">
-            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Training Dates &amp; Session Types (8 Sessions)</summary>
+            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Training Dates &amp; Session Types</summary>
             <div id="gDatesGrid" class="ge-dates" style="margin-top:10px"></div>
           </details>
 
+          <div class="stats" id="stats" style="margin-bottom:10px">
+            <div class="stat"><small>Roster Cadets</small><b id="stTotal">0</b></div>
+            <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
+            <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
+            <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
+          </div>
+
           <div class="row" style="margin-bottom:10px">
-            <input id="gSearch" type="search" placeholder="Filter cadets by name, NR, designation, course..." style="flex:1;min-width:220px">
+            <select id="gPlatoon" aria-label="Filter by platoon"><option value="">All Platoons</option></select>
+            <select id="gSort" aria-label="Sort cadets">
+              <option value="nr">Sort: NR</option>
+              <option value="platoon">Sort: Platoon (A-Z)</option>
+              <option value="name">Sort: Name (A-Z)</option>
+              <option value="grade">Sort: Grade (High-Low)</option>
+            </select>
+            <input id="gSearch" type="search" placeholder="Filter cadets by name, NR, platoon, course..." style="flex:1;min-width:220px">
             <span class="hint" id="gCountLabel">0 cadets loaded</span>
+          </div>
+
+          <label class="chk" style="margin:4px 0 8px"><input type="checkbox" id="delHistory"> When deleting from Roster, also remove attendance records</label>
+          <div id="bulk" hidden>
+            <b><span id="selN">0</span> selected</b>
+            <button id="bDl" type="button">Download QR cards</button>
+            <button id="bPrint" type="button">Print QR</button>
+            <button id="bDel" type="button" class="danger">Delete from Roster</button>
+            <button id="bClear" type="button">Clear</button>
           </div>
 
           <div class="ge-wrap">
@@ -296,60 +399,6 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
               <tbody id="gTbody"></tbody>
             </table>
           </div>
-        </div>
-      </div>
-
-      <div id="sub-roster" class="sub-pane" hidden>
-        <div class="panel">
-          <div class="top" style="margin-bottom:8px">
-            <h2>Add Cadets to Roster</h2>
-            <div class="btns">
-              <button id="btnSync" title="Fill missing IDs and QR codes for rows typed directly in the sheet">Sync sheet</button>
-              <button id="btnPrint" title="Prints the selected people, or everyone matching the search">Print QR cards</button>
-              <button id="btnCsv" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
-            </div>
-          </div>
-          <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes | Alpha   (optional ID and Platoon)"></textarea>
-          <div id="preview" aria-live="polite"></div>
-          <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). Optional 3rd column sets Platoon (e.g. <code>Ana Cruz | Alpha</code> or <code>2026-0100 | Carla Reyes | Bravo</code>).</div>
-          <div class="row">
-            <button id="btnAdd" class="good">Add to Google Sheet</button>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="stats" id="stats">
-            <div class="stat"><small>Total Cadets</small><b id="stTotal">0</b></div>
-            <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
-            <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
-            <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
-          </div>
-          <div class="row" style="margin-top:0">
-            <h2 class="grow" style="margin:0">Cadet Roster <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
-            <select id="rPlatoon" aria-label="Filter roster by platoon"><option value="">All Platoons</option></select>
-            <select id="rSort" aria-label="Sort roster">
-              <option value="id">Sort: ID</option>
-              <option value="platoon">Sort: Platoon (A-Z)</option>
-              <option value="name">Sort: Name (A-Z)</option>
-            </select>
-            <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
-          </div>
-          <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="delHistory"> When deleting, also remove attendance records</label>
-          <div id="bulk" hidden>
-            <b><span id="selN">0</span> selected</b>
-            <button id="bDl">Download cards</button>
-            <button id="bPrint">Print</button>
-            <button id="bDel" class="danger">Delete</button>
-            <button id="bClear">Clear</button>
-          </div>
-          <div class="tw">
-            <table>
-              <thead><tr><th><input type="checkbox" id="pickAll" aria-label="Select all shown"></th><th>ID</th><th>Name</th><th>Platoon</th><th>QR</th><th></th></tr></thead>
-              <tbody id="tbody"></tbody>
-            </table>
-          </div>
-          <div id="empty" class="empty" hidden>No people found.</div>
-          <div class="row" style="justify-content:center"><button id="more" hidden>Show more</button></div>
         </div>
       </div>
 
@@ -424,7 +473,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
     <h2>Add Cadet &amp; Generate QR Code</h2>
     <div id="acFormWrap">
       <div class="fg"><label>Full Name (e.g. Dela Cruz, Juan A)</label><input id="acName" type="text" placeholder="Last Name, First Name MI"></div>
-      <div class="fg"><label>Platoon / Designation</label><input id="acDesig" type="text" placeholder="e.g. Alpha, 1st Platoon"></div>
+      <div class="fg"><label>Platoon / Designation</label><select id="acDesig" style="width:100%"></select></div>
       <div class="row" style="gap:8px;margin-top:0">
         <div class="fg" style="flex:1"><label>Gender</label><input id="acGender" type="text" placeholder="M / F"></div>
         <div class="fg" style="flex:1"><label>Course</label><input id="acCourse" type="text" placeholder="e.g. BSIT"></div>
@@ -590,6 +639,12 @@ function updatePlatoonFilter() {
     rf.innerHTML = '<option value="">All Platoons</option><option value="__NONE__">Unassigned (--)</option>' + optsHtml;
     rf.value = rcur;
   }
+  const gf = $('gPlatoon');
+  if (gf) {
+    const gcur = gf.value;
+    gf.innerHTML = '<option value="">All Platoons</option><option value="__NONE__">Unassigned (--)</option>' + optsHtml;
+    gf.value = gcur;
+  }
 }
 async function loadPeople() {
   const d = await api('admin_list');
@@ -709,69 +764,27 @@ function syncPlatoonsFromGrades() {
   if (changed) { updatePlatoonFilter(); render(); renderDashboard(); }
 }
 function render() {
-  const q = $('search').value.trim().toLowerCase();
-  const rPl = $('rPlatoon') ? $('rPlatoon').value : '';
-  const rSort = $('rSort') ? $('rSort').value : 'id';
-  rows = people.filter((p) => {
-    if (!p.id) return false;
-    if (q && !p._k.includes(q)) return false;
-    if (rPl === '__NONE__' && p.platoon) return false;
-    if (rPl && rPl !== '__NONE__' && p.platoon !== rPl) return false;
-    return true;
-  });
-  if (rSort === 'platoon') {
-    rows = rows.slice().sort((a, b) => (a.platoon || 'zzz').localeCompare(b.platoon || 'zzz') || a.name.localeCompare(b.name));
-  } else if (rSort === 'name') {
-    rows = rows.slice().sort((a, b) => a.name.localeCompare(b.name));
-  }
-  const part = rows.slice(0, shown);
-  $('count').textContent = '(' + rows.length + (rows.length !== people.length ? ' of ' + people.length : '') + ')';
-  $('empty').hidden = rows.length > 0; $('more').hidden = rows.length <= shown;
-  const plList = allPlatoonOptions();
-  $('tbody').innerHTML = part.map((p) => {
-    const opts = (p.platoon && !plList.includes(p.platoon) ? plList.concat([p.platoon]) : plList).map((pl) =>
-      '<option value="' + esc(pl) + '"' + (p.platoon === pl ? ' selected' : '') + '>' + esc(pl || '--') + '</option>'
-    ).join('');
-    return '<tr data-id="' + esc(p.id) + '"><td><input type="checkbox" class="pick" aria-label="Select ' + esc(p.name) + '"' + (sel.has(p.id) ? ' checked' : '') + '></td>' +
-      '<td>' + esc(p.id) + '</td><td>' + esc(p.name) + '</td><td><select class="pl-sel" aria-label="Platoon for ' + esc(p.name) + '">' + opts + '</select></td><td><canvas></canvas></td>' +
-      '<td class="actions"><button class="dl">Download</button><button class="danger del">Delete</button></td></tr>';
-  }).join('');
-  $('tbody').querySelectorAll('tr').forEach((tr, i) => drawCard(tr.querySelector('canvas'), part[i].id, part[i].name, 6));
+  rows = people.filter((p) => p.id);
   const year = new Date().getFullYear(); let max = 0;
   people.forEach((p) => { const m = new RegExp('^' + year + '-(\\d+)$').exec(p.id); if (m) max = Math.max(max, +m[1]); });
-  $('idExample').textContent = year + '-' + String(max + 1).padStart(4, '0');
+  if ($('idExample')) $('idExample').textContent = year + '-' + String(max + 1).padStart(4, '0');
   const miss = people.filter((p) => !p.id).length;
-  $('stTotal').textContent = people.length; $('stShown').textContent = rows.length; $('stMiss').textContent = miss;
-  $('stMissBox').classList.toggle('warn', miss > 0);
+  if ($('stTotal')) $('stTotal').textContent = people.length;
+  if ($('stShown')) $('stShown').textContent = gradeFiltered.length || rows.length;
+  if ($('stMiss')) $('stMiss').textContent = miss;
+  if ($('stMissBox')) $('stMissBox').classList.toggle('warn', miss > 0);
   bar();
 }
 function bar() {
-  $('bulk').hidden = !sel.size; $('selN').textContent = sel.size; $('stSel').textContent = sel.size;
-  $('pickAll').checked = rows.length > 0 && rows.every((p) => sel.has(p.id));
-}
-$('search').addEventListener('input', debounce(() => { shown = PAGE; render(); }, 150));
-if ($('rPlatoon')) $('rPlatoon').onchange = () => { shown = PAGE; render(); };
-if ($('rSort')) $('rSort').onchange = () => { shown = PAGE; render(); };
-$('more').onclick = () => { shown += PAGE; render(); };
-$('pickAll').onchange = (e) => { rows.forEach((p) => (e.target.checked ? sel.add(p.id) : sel.delete(p.id))); render(); };
-$('tbody').addEventListener('change', (e) => {
-  if (!e.target.classList.contains('pl-sel')) return;
-  const tr = e.target.closest('tr'), p = tr && byId.get(tr.dataset.id); if (!p) return;
-  const pl = e.target.value;
-  run(async () => {
-    const d = await api('admin_set_platoon', { id: p.id, platoon: pl });
-    if (!d.success) throw new Error(d.message || 'Could not save platoon');
-    p.platoon = pl; p._k = (p.id + ' ' + p.name + ' ' + pl).toLowerCase();
-    updatePlatoonFilter(); renderDashboard();
-    notify('Saved ' + p.name + ' -> ' + (pl || 'Unassigned'));
+  if ($('bulk')) $('bulk').hidden = !sel.size;
+  if ($('selN')) $('selN').textContent = sel.size;
+  if ($('stSel')) $('stSel').textContent = sel.size;
+  const pa = $('gPickAll');
+  if (pa) pa.checked = gradeFiltered.length > 0 && gradeFiltered.every(({ r }) => {
+    const pm = people.find(p => p.name.trim().toLowerCase() === r.name.trim().toLowerCase());
+    return pm && sel.has(pm.id);
   });
-});
-$('tbody').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr'), p = tr && byId.get(tr.dataset.id); if (!p) return;
-  if (e.target.classList.contains('pick')) { e.target.checked ? sel.add(p.id) : sel.delete(p.id); bar(); }
-  else if (e.target.classList.contains('dl')) run(() => download(p));
-  else if (e.target.classList.contains('del')) run(() => removeMany([p]));
-});
+}
 
 // ---------- Add people: parse + validate BEFORE calling the backend ----------
 const cleanName = (s) => String(s).replace(/\s+/g, ' ').trim().replace(/^[=+\-@]+/, '').trim().slice(0, 80);  // same as the Apps Script
@@ -854,10 +867,15 @@ window.addEventListener('afterprint', () => { $('printSheet').innerHTML = ''; })
 
 $('btnAdd').onclick = addPeople;
 $('btnSync').onclick = () => run(async () => {
+  notify('Syncing Google Sheet and Database...', 'warn');
   const d = await api('admin_sync');
-  if (!d.success) return notify(d.message || 'Sync failed', 'err');
-  notify(d.message || 'Sync done: ' + d.filledIds + ' new ID(s), ' + d.qrRows + ' QR code(s) written in the sheet.');
+  if (!d.success) return notify(d.message || 'Sheet sync failed', 'err');
+  const s = await api('admin_sync_supabase').catch(() => null);
+  if (s && s.success) { supaOk = true; updateSupaUi(); }
+  notify(`Sheet & Database synced: ${d.filledIds || 0} ID(s), ${d.qrRows || 0} QR row(s)` + (s && s.success ? `, ${s.cadetsSynced} mirrored to Database.` : '.'));
   await loadPeople();
+  syncPlatoonsFromGrades();
+  renderGrades();
 });
 $('btnPrint').onclick = printCards; $('bPrint').onclick = printCards;
 $('btnCsv').onclick = () => {
@@ -877,17 +895,40 @@ $('bDel').onclick = () => run(() => removeMany(picked()));
 $('bClear').onclick = () => { sel.clear(); render(); };
 
 // ---------- Tabs, Attendance Filters, Edit Modal, Excel/PDF Export, Supabase Sync ----------
-document.querySelectorAll('.tabs button').forEach((btn) => {
+function switchAdminView(tab, sub) {
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + tab; });
+  if (sub) {
+    document.querySelectorAll('.subtabs button').forEach((b) => b.classList.toggle('on', b.dataset.sub === sub));
+    document.querySelectorAll('.sub-pane').forEach((p) => { p.hidden = p.id !== 'sub-' + sub; });
+  }
+  const activeSub = sub || (document.querySelector('.subtabs button.on')?.dataset.sub || 'att');
+  document.querySelectorAll('#admDrawer [data-nav-tab]').forEach((b) => {
+    const isSub = b.classList.contains('adm-nav-sub');
+    b.classList.toggle('on', isSub ? (tab === 'cag' && b.dataset.navSub === activeSub) : (b.dataset.navTab === tab));
+  });
+}
+function toggleAdmDrawer(open) {
+  const show = typeof open === 'boolean' ? open : $('admDrawer').hidden;
+  $('admDrawer').hidden = !show;
+  $('admDrawerBg').hidden = !show;
+}
+if ($('admMenuBtn')) $('admMenuBtn').onclick = () => toggleAdmDrawer(true);
+if ($('admDrawerClose')) $('admDrawerClose').onclick = () => toggleAdmDrawer(false);
+if ($('admDrawerBg')) $('admDrawerBg').onclick = () => toggleAdmDrawer(false);
+if ($('admDrawerRefresh')) $('admDrawerRefresh').onclick = () => { toggleAdmDrawer(false); $('btnRefresh').click(); };
+if ($('admDrawerLogout')) $('admDrawerLogout').onclick = () => { toggleAdmDrawer(false); $('btnLogout').click(); };
+document.querySelectorAll('#admDrawer [data-nav-tab]').forEach((btn) => {
   btn.onclick = () => {
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b === btn));
-    document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + btn.dataset.tab; });
+    switchAdminView(btn.dataset.navTab, btn.dataset.navSub || '');
+    toggleAdmDrawer(false);
   };
 });
+document.querySelectorAll('.tabs button').forEach((btn) => {
+  btn.onclick = () => switchAdminView(btn.dataset.tab, '');
+});
 document.querySelectorAll('.subtabs button').forEach((btn) => {
-  btn.onclick = () => {
-    document.querySelectorAll('.subtabs button').forEach((b) => b.classList.toggle('on', b === btn));
-    document.querySelectorAll('.sub-pane').forEach((p) => { p.hidden = p.id !== 'sub-' + btn.dataset.sub; });
-  };
+  btn.onclick = () => switchAdminView('cag', btn.dataset.sub);
 });
 $('fSearch').addEventListener('input', debounce(renderAttendance, 150));
 $('fPlatoon').onchange = renderAttendance; $('fStatus').onchange = renderAttendance;
@@ -1278,21 +1319,43 @@ function renderGrades() {
   if (!thead || !tbody) return;
   const n = Math.max(1, gradeDates.length || 8);
   const q = ($('gSearch')?.value || '').trim().toLowerCase();
+  const gPl = $('gPlatoon') ? $('gPlatoon').value : '';
+  const gSort = $('gSort') ? $('gSort').value : 'nr';
   gradeFiltered = gradeRows.map((r, i) => ({ r, i })).filter(({ r }) => {
+    const des = (r.designation || '').trim();
+    if (gPl === '__NONE__' && des) return false;
+    if (gPl && gPl !== '__NONE__' && des.toLowerCase() !== gPl.toLowerCase()) return false;
     if (!q) return true;
     return [r.nr, r.name, r.designation, r.course, r.gender].some(v => String(v || '').toLowerCase().includes(q));
   });
+  if (gSort === 'platoon') {
+    gradeFiltered.sort((a, b) => (a.r.designation || 'zzz').localeCompare(b.r.designation || 'zzz') || a.r.name.localeCompare(b.r.name));
+  } else if (gSort === 'name') {
+    gradeFiltered.sort((a, b) => a.r.name.localeCompare(b.r.name));
+  } else if (gSort === 'grade') {
+    gradeFiltered.sort((a, b) => calcGradeRow(b.r).finalGrade - calcGradeRow(a.r).finalGrade);
+  }
   $('gCountLabel').textContent = `${gradeFiltered.length} of ${gradeRows.length} cadets (${gradeSem === '2nd' ? '2nd Sem' : '1st Sem'} · ${n} sessions)`;
 
   const thLbl = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}><input type="text" class="ge-th-inp" data-thlbl="${key}" value="${esc(gradeColLabels[key] || DEFAULT_COL_LABELS[key])}"></th>`;
   const dHeaders = gradeDates.map((d, i) => `<th><input type="text" class="ge-th-inp" data-thdi="${i}" value="${esc(d || '')}" placeholder="Date ${i + 1}" title="Click to edit training date"></th>`).join('');
   thead.innerHTML = `<tr>
-    ${thLbl('nr')}${thLbl('name', 'ge-sticky')}${thLbl('designation')}${thLbl('gender')}${thLbl('course')}
+    <th><input type="checkbox" id="gPickAll" aria-label="Select all shown"></th>
+    ${thLbl('nr')}${thLbl('name', 'ge-sticky')}<th>Platoon</th><th>QR</th>${thLbl('gender')}${thLbl('course')}
     ${dHeaders}
     ${thLbl('att')}${thLbl('attAvg')}
     ${dHeaders}
     ${thLbl('demSum')}${thLbl('demAvg')}${thLbl('midterm')}${thLbl('endterm')}${thLbl('examAvg')}${thLbl('grade')}<th></th>
   </tr>`;
+
+  if ($('gPickAll')) $('gPickAll').onchange = (e) => {
+    gradeFiltered.forEach(({ r }) => {
+      const pm = people.find(p => p.name.trim().toLowerCase() === r.name.trim().toLowerCase());
+      if (pm) e.target.checked ? sel.add(pm.id) : sel.delete(pm.id);
+    });
+    renderGrades();
+    bar();
+  };
 
   thead.querySelectorAll('[data-thlbl]').forEach(inp => {
     inp.oninput = () => { gradeColLabels[inp.dataset.thlbl] = inp.value; };
@@ -1311,7 +1374,7 @@ function renderGrades() {
 
   tbody.innerHTML = '';
   if (!gradeFiltered.length) {
-    tbody.innerHTML = `<tr><td colspan="${14 + n * 2}" style="padding:18px;color:var(--muted)">No cadet grade rows yet. Click <b>+ Add Cadet</b>, <b>Import Excel (.xlsx)</b>, or <button type="button" id="gSeedRosterBtn" style="padding:4px 10px;font-size:.8rem">Load Cadets from Database</button></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${16 + n * 2}" style="padding:18px;color:var(--muted)">No cadet grade rows yet. Click <b>+ Add Cadet</b>, <b>Import Excel (.xlsx)</b>, or <button type="button" id="gSeedRosterBtn" style="padding:4px 10px;font-size:.8rem">Load Cadets from Database</button></td></tr>`;
     if ($('gSeedRosterBtn')) $('gSeedRosterBtn').onclick = () => {
       if (!people.length) return toast('No cadets found in Database Roster yet.', false);
       gradeRows = people.map((p, idx) => normGradeRow({ nr: idx + 1, name: p.name, designation: p.platoon || '' }, idx));
@@ -1319,18 +1382,30 @@ function renderGrades() {
       renderGrades();
       toast(`Loaded ${gradeRows.length} cadets from Database!`);
     };
+    if ($('stShown')) $('stShown').textContent = 0;
+    bar();
     return;
   }
 
+  const plList = allPlatoonOptions();
+  const byLowerName = new Map(people.map(p => [p.name.trim().toLowerCase(), p]));
+
   gradeFiltered.forEach(({ r, i }) => {
     const c = calcGradeRow(r);
+    const pm = r.name ? byLowerName.get(r.name.trim().toLowerCase()) : null;
+    const pid = pm ? pm.id : '';
+    const desVal = (r.designation || (pm && pm.platoon) || '').trim();
+    const rowPlList = desVal && !plList.includes(desVal) ? plList.concat([desVal]) : plList;
+    const plOpts = rowPlList.map(pl => `<option value="${esc(pl)}"${desVal === pl ? ' selected' : ''}>${esc(pl || '--')}</option>`).join('');
     const tr = document.createElement('tr');
     const attCells = r.attendance.map((v, k) => `<td><input type="checkbox" data-gi="${i}" data-ak="${k}" ${v ? 'checked' : ''}></td>`).join('');
     const demCells = r.demerit.map((v, k) => `<td><input type="number" min="0" max="5" step="1" class="ge-inp ge-num" data-gi="${i}" data-dk="${k}" value="${esc(v)}"></td>`).join('');
     tr.innerHTML = `
+      <td><input type="checkbox" class="g-pick" data-pid="${esc(pid)}" ${pid && sel.has(pid) ? 'checked' : ''} ${pid ? '' : 'disabled title="Save/Sync to Roster first to select"'}></td>
       <td><input class="ge-inp ge-num" data-gi="${i}" data-f="nr" value="${esc(r.nr)}"></td>
       <td class="ge-sticky"><input class="ge-inp ge-txt" data-gi="${i}" data-f="name" value="${esc(r.name)}"></td>
-      <td><input class="ge-inp ge-sm" data-gi="${i}" data-f="designation" value="${esc(r.designation)}"></td>
+      <td><select class="ge-pl" data-gi="${i}" data-gpl="${i}">${plOpts}</select></td>
+      <td><canvas class="ge-qr-mini" data-gqr="${i}" title="Click to preview/download QR card"></canvas></td>
       <td><input class="ge-inp ge-num" data-gi="${i}" data-f="gender" value="${esc(r.gender)}"></td>
       <td><input class="ge-inp ge-sm" data-gi="${i}" data-f="course" value="${esc(r.course)}"></td>
       ${attCells}
@@ -1343,9 +1418,14 @@ function renderGrades() {
       <td><input type="number" min="0" max="100" step="any" class="ge-inp ge-exam" data-gi="${i}" data-f="endterm" value="${esc(r.endterm)}"></td>
       <td class="ge-calc" data-cea="${i}">${(c.examAvg * 100).toFixed(1)}%</td>
       <td class="ge-calc" data-cfg="${i}">${c.finalGrade}</td>
-      <td><button type="button" data-gqr="${i}" title="View / Download QR" style="padding:3px 7px;font-size:.72rem;margin-right:3px">QR</button><button type="button" data-gdel="${i}" title="Remove row" style="padding:3px 7px;font-size:.75rem">✕</button></td>`;
+      <td><button type="button" data-gdel="${i}" title="Remove row" style="padding:3px 7px;font-size:.75rem">✕</button></td>`;
     tbody.appendChild(tr);
+    const cv = tr.querySelector('canvas[data-gqr]');
+    if (cv && r.name) drawCard(cv, pid || String(r.nr || i + 1), r.name, 3);
   });
+
+  if ($('stShown')) $('stShown').textContent = gradeFiltered.length;
+  bar();
 
   const updateRowCalc = (idx) => {
     const c = calcGradeRow(gradeRows[idx]);
@@ -1357,6 +1437,28 @@ function renderGrades() {
     if (q1('cea')) q1('cea').textContent = (c.examAvg * 100).toFixed(1) + '%';
     if (q1('cfg')) q1('cfg').textContent = c.finalGrade;
   };
+
+  tbody.querySelectorAll('.g-pick').forEach(cb => cb.onchange = () => {
+    const pid = cb.dataset.pid;
+    if (!pid) return;
+    cb.checked ? sel.add(pid) : sel.delete(pid);
+    bar();
+  });
+  tbody.querySelectorAll('[data-gpl]').forEach(selEl => selEl.onchange = () => {
+    const i = +selEl.dataset.gpl;
+    const pl = selEl.value;
+    gradeRows[i].designation = pl;
+    const pm = gradeRows[i].name ? byLowerName.get(gradeRows[i].name.trim().toLowerCase()) : null;
+    if (pm) {
+      pm.platoon = pl;
+      pm._k = (pm.id + ' ' + pm.name + ' ' + pl).toLowerCase();
+      api('admin_set_platoon', { id: pm.id, platoon: pl }).then((d) => {
+        if (d && d.success) toast(`Updated ${pm.name} -> ${pl || 'Unassigned'}`);
+      }).catch(() => {});
+    }
+    updatePlatoonFilter();
+    renderDashboard();
+  });
 
   tbody.querySelectorAll('[data-f]').forEach(inp => inp.oninput = () => {
     const i = +inp.dataset.gi, f = inp.dataset.f;
@@ -1538,6 +1640,8 @@ async function loadGrades(sem) {
 if ($('gSem')) $('gSem').onchange = () => loadGrades($('gSem').value).catch(err => toast(err.message, false));
 if ($('gLoad')) $('gLoad').onclick = () => loadGrades($('gSem').value).catch(err => toast(err.message, false));
 if ($('gSearch')) $('gSearch').oninput = () => renderGrades();
+if ($('gPlatoon')) $('gPlatoon').onchange = () => renderGrades();
+if ($('gSort')) $('gSort').onchange = () => renderGrades();
 if ($('gSyncQr')) $('gSyncQr').onclick = () => syncQrToGrades(false);
 if ($('gAddCol')) $('gAddCol').onclick = () => {
   const nextNum = gradeDates.length + 1;
@@ -1563,7 +1667,11 @@ if ($('gRemCol')) $('gRemCol').onclick = () => {
   toast(`Removed last session column (${gradeDates.length} remaining).`);
 };
 if ($('gAddRow')) $('gAddRow').onclick = () => {
-  $('acName').value = ''; $('acDesig').value = ''; $('acGender').value = ''; $('acCourse').value = '';
+  $('acName').value = ''; $('acGender').value = ''; $('acCourse').value = '';
+  if ($('acDesig')) {
+    $('acDesig').innerHTML = allPlatoonOptions().map(pl => `<option value="${esc(pl)}">${esc(pl || '-- Unassigned --')}</option>`).join('');
+    $('acDesig').value = '';
+  }
   $('acFormWrap').hidden = false; $('acQrPreview').hidden = true;
   $('addCadetModal').hidden = false;
   setTimeout(() => $('acName').focus(), 50);
