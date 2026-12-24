@@ -108,3 +108,34 @@ grant select, insert, update, delete on public.admin_users to service_role;
 insert into public.admin_users (email, role)
 values ('chmsurotcunits1@gmail.com', 'admin')
 on conflict (email) do nothing;
+
+-- Grade Encoding (1st Sem / 2nd Sem)
+create table if not exists public.grade_config (
+  semester text primary key, -- '1st' | '2nd'
+  ay text not null default '2026-2027',
+  dates jsonb not null default '[]'::jsonb,
+  session_types jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.cadet_grades (
+  id bigserial primary key,
+  semester text not null default '1st',
+  nr text not null default '',
+  name text not null,
+  designation text not null default '',
+  gender text not null default '',
+  course text not null default '',
+  attendance jsonb not null default '[]'::jsonb,
+  demerit jsonb not null default '[]'::jsonb,
+  midterm text not null default '',
+  endterm text not null default '',
+  sort_order int not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_cadet_grades_sem on public.cadet_grades (semester, sort_order);
+alter table public.grade_config enable row level security;
+alter table public.cadet_grades enable row level security;
+grant select, insert, update, delete on public.grade_config, public.cadet_grades to service_role;
+grant usage, select on all sequences in schema public to service_role;

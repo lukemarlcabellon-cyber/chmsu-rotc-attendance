@@ -388,6 +388,8 @@ function handleAdmin_(body) {
       case 'admin_save_platoons':   return adminSavePlatoons_(body);
       case 'admin_save_org':        return adminSaveOrg_(body);
       case 'admin_save_activities': return adminSaveActivities_(body);
+      case 'admin_get_grades':      return adminGetGrades_(body);
+      case 'admin_save_grades':     return adminSaveGrades_(body);
       default: return { success: false, code: 'BAD_ACTION', message: 'Unknown action: ' + body.action };
     }
   } finally {
@@ -872,6 +874,49 @@ function adminSaveActivities_(body) {
   }).filter(function (r) { return r.title; });
   if (rows.length) {
     supabaseRequest_(cfg, 'post', '/rest/v1/activities', rows, { Prefer: 'return=minimal' });
+  }
+  return { success: true, code: 'OK', saved: rows.length };
+}
+
+function adminGetGrades_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const sem = body.semester === '2nd' ? '2nd' : '1st';
+  const cfgs = supabaseRequest_(cfg, 'get', '/rest/v1/grade_config?semester=eq.' + sem + '&select=*') || [];
+  const rows = supabaseRequest_(cfg, 'get', '/rest/v1/cadet_grades?semester=eq.' + sem + '&select=*&order=sort_order.asc,id.asc') || [];
+  return { success: true, code: 'OK', semester: sem, config: cfgs[0] || null, rows: rows };
+}
+
+function adminSaveGrades_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const sem = body.semester === '2nd' ? '2nd' : '1st';
+  const ay = cleanName_(body.ay || '2026-2027').slice(0, 20) || '2026-2027';
+  const dates = Array.isArray(body.dates) ? body.dates.slice(0, 8).map(function (d) { return String(d || '').trim().slice(0, 20); }) : [];
+  const sessionTypes = Array.isArray(body.sessionTypes) ? body.sessionTypes.slice(0, 8).map(function (s) { return cleanName_(s || '').slice(0, 60); }) : [];
+  supabaseRequest_(cfg, 'post', '/rest/v1/grade_config?on_conflict=semester', [{
+    semester: sem, ay: ay, dates: dates, session_types: sessionTypes
+  }], { Prefer: 'resolution=merge-duplicates,return=minimal' });
+
+  const list = Array.isArray(body.rows) ? body.rows : [];
+  supabaseRequest_(cfg, 'delete', '/rest/v1/cadet_grades?semester=eq.' + sem, undefined, { Prefer: 'return=minimal' });
+  const rows = list.map(function (r, i) {
+    return {
+      semester: sem,
+      nr: String(r.nr || '').trim().slice(0, 20),
+      name: cleanName_(r.name || '').slice(0, 100),
+      designation: cleanName_(r.designation || '').slice(0, 60),
+      gender: cleanName_(r.gender || '').slice(0, 20),
+      course: cleanName_(r.course || '').slice(0, 40),
+      attendance: Array.isArray(r.attendance) ? r.attendance.slice(0, 8).map(function (v) { return !!v; }) : [],
+      demerit: Array.isArray(r.demerit) ? r.demerit.slice(0, 8).map(function (v) { var n = Number(v); return isNaN(n) ? 5 : n; }) : [],
+      midterm: String(r.midterm === undefined ? '' : r.midterm).trim().slice(0, 16),
+      endterm: String(r.endterm === undefined ? '' : r.endterm).trim().slice(0, 16),
+      sort_order: i + 1
+    };
+  }).filter(function (r) { return r.name; });
+  for (let i = 0; i < rows.length; i += 200) {
+    supabaseRequest_(cfg, 'post', '/rest/v1/cadet_grades', rows.slice(i, i + 200), { Prefer: 'return=minimal' });
   }
   return { success: true, code: 'OK', saved: rows.length };
 }
