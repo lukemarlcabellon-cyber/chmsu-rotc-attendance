@@ -72,10 +72,12 @@
                color:#fff; border:2px solid var(--line); background:rgba(255,255,255,.06); }
   .btn-cta:hover, .btn-ghost:hover { border-color:var(--gold); }
 
-  .mv-grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); margin-top:10px; }
+  .mv-grid { display:grid; gap:14px; grid-template-columns:1fr; margin-top:10px; }
+  @media (min-width:820px) { .mv-grid { grid-template-columns:.75fr 1.25fr; align-items:start; } }
   .mv-card { background:rgba(0,0,0,.24); border:1.5px solid var(--line); border-radius:16px; padding:18px; }
-  .mv-card b { display:block; color:var(--gold); font-size:.82rem; letter-spacing:.08em; text-transform:uppercase; margin-bottom:6px; }
+  .mv-card b { display:block; color:var(--gold); font-size:.86rem; letter-spacing:.08em; text-transform:uppercase; margin-bottom:8px; }
   .mv-card p { margin:0; color:#fff; font-size:.95rem; }
+  .mv-card ol { margin:0; padding-left:20px; color:#fff; font-size:.92rem; display:grid; gap:6px; list-style-type:lower-alpha; }
 
   .sec { margin-top:48px; padding-top:30px; border-top:1px solid var(--line); }
   .sec-lead { color:var(--muted); margin:0 0 18px; max-width:46rem; }
@@ -132,12 +134,19 @@
     </div>
     <div class="mv-grid">
       <div class="mv-card">
-        <b>Unit Mission</b>
-        <p>To train and develop disciplined, patriotic, and service-oriented CHMSU cadets prepared for national defense and community leadership.</p>
+        <b>ROTC Mission</b>
+        <p>To train and develop college students in the rudiments of Military Service in order to produce capable Armed Forces of the Philippines reservists.</p>
       </div>
       <div class="mv-card">
-        <b>Unit Vision</b>
-        <p>A model ROTC unit in Western Visayas recognized for excellence in military bearing, civic responsibility, and academic integrity.</p>
+        <b>ROTC Objectives</b>
+        <ol>
+          <li>To prepare the college students for possible service in the defense establishment in the event of emergency.</li>
+          <li>To train and develop the ROTC cadets as future enlisted reservists for the Reserve Component of the Armed Forces of the Philippines;</li>
+          <li>To inculcate in the youth the spirit of patriotism and nationalism;</li>
+          <li>To develop and promote the physical, moral, spiritual, intellectual and social well-being of the youth;</li>
+          <li>To train and develop the youth as potential community leaders; and</li>
+          <li>To develop civic consciousness and good citizenship among the youth.</li>
+        </ol>
       </div>
     </div>
   </section>
