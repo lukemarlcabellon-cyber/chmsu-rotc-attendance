@@ -33,7 +33,38 @@
   h1 { font-size:clamp(2rem,5.5vw,3.1rem); }
   h2 { font-size:clamp(1.45rem,4vw,2rem); }
 
-  .hero { margin-top:24px; padding:28px 22px; border-radius:20px; border:1.5px solid var(--line);
+  .act-sec { margin-top:22px; padding:24px 20px; border-radius:20px; border:1.5px solid var(--line);
+             background:linear-gradient(135deg, rgba(6,122,62,.28), rgba(6,33,15,.85)); }
+  .act-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .act-head h1 { margin:0; font-size:clamp(1.55rem,4vw,2.2rem); }
+  .act-head a { color:var(--gold); font-size:.88rem; font-weight:700; text-decoration:none; }
+  .act-head a:hover { text-decoration:underline; }
+  .act-grid { display:grid; gap:20px; grid-template-columns:1fr; align-items:start; }
+  @media (min-width:860px) { .act-grid { grid-template-columns:1.15fr .85fr; } }
+  .feat-card { cursor:pointer; background:rgba(0,0,0,.22); border:1.5px solid var(--line); border-radius:16px; overflow:hidden; transition:.15s; }
+  .feat-card:hover { border-color:var(--gold); }
+  .feat-img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:rgba(0,0,0,.35); }
+  .feat-body { padding:14px 16px; }
+  .feat-body h3 { margin:0 0 6px; font-size:1.12rem; color:#fff; line-height:1.35; }
+  .feat-body small { color:var(--gold); font-size:.8rem; font-weight:700; display:block; margin-bottom:4px; }
+  .feat-body p { margin:0; color:var(--muted); font-size:.88rem; }
+  .more-title { font-size:1rem; font-weight:700; color:#fff; margin:0 0 10px; }
+  .more-list { display:grid; gap:12px; }
+  .mini-card { cursor:pointer; display:grid; grid-template-columns:132px 1fr; gap:12px; align-items:center; background:rgba(0,0,0,.22); border:1.5px solid var(--line); border-radius:14px; padding:8px; transition:.15s; }
+  .mini-card:hover { border-color:var(--gold); }
+  .mini-img { width:132px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; display:block; background:rgba(0,0,0,.35); }
+  .mini-card h4 { margin:0 0 4px; font-size:.93rem; color:#fff; line-height:1.3; }
+  .mini-card small { color:var(--muted); font-size:.78rem; }
+  .ph-img { display:grid; place-items:center; color:var(--gold); font-family:"Alfa Slab One", Georgia, serif; font-size:1.1rem; text-align:center; padding:12px; }
+  .act-modal { position:fixed; inset:0; z-index:50; display:grid; place-items:center; padding:16px; background:rgba(6,33,15,.88); }
+  .act-modal[hidden] { display:none; }
+  .act-modal-card { width:min(100%,560px); background:#0d3118; border:2px solid var(--gold); border-radius:18px; overflow:hidden; box-shadow:0 18px 48px rgba(0,0,0,.65); }
+  .act-modal-card img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; }
+  .act-modal-body { padding:18px; }
+  .act-modal-body h3 { margin:4px 0 8px; color:#fff; font-size:1.2rem; }
+  .act-modal-body p { margin:0 0 14px; color:var(--muted); font-size:.95rem; }
+
+  .hero { margin-top:34px; padding:26px 22px; border-radius:20px; border:1.5px solid var(--line);
           background:linear-gradient(135deg, rgba(246,201,69,.14), rgba(6,122,62,.22) 55%, rgba(0,0,0,.25)); display:grid; gap:16px; }
   .hero-badge { display:inline-block; width:fit-content; padding:4px 12px; border-radius:99px; font-size:.76rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
                 background:rgba(246,201,69,.18); color:var(--gold); border:1px solid rgba(246,201,69,.45); }
@@ -96,9 +127,23 @@
     </nav>
   </header>
 
+  <section class="act-sec" aria-label="Recent Activities and Events">
+    <div class="act-head">
+      <h1>Recent Activities / Events</h1>
+      <a href="https://www.facebook.com/chmsurumainofficialpage" target="_blank" rel="noopener noreferrer">Official Facebook Page &nearr;</a>
+    </div>
+    <div class="act-grid">
+      <div id="featWrap"></div>
+      <div>
+        <div class="more-title">More Activities and Events</div>
+        <div class="more-list" id="moreWrap"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="hero" aria-label="Unit overview">
     <span class="hero-badge">Magisterium et Excellentia · 605th CDC, 6RCDG, RESCOM, PA</span>
-    <h1>Carlos Hilado Memorial State University ROTC Unit</h1>
+    <h2 style="font-size:clamp(1.6rem,4.5vw,2.4rem)">Carlos Hilado Memorial State University ROTC Unit</h2>
     <p>Official digital portal of the CHMSU Reserve Officers' Training Corps Unit in Talisay City, Negros Occidental. Stay updated on unit announcements, check platoon designations, view our leadership charts, and access your Cadet QR ID.</p>
     <div class="hero-acts">
       <a class="btn-cta" href="/qr-id/">Get Cadet QR ID</a>
@@ -142,26 +187,6 @@
     </div>
   </section>
 
-  <section class="sec" id="facebook">
-    <h2>Unit Facebook Updates</h2>
-    <p class="sec-lead">Latest announcements, advisories, and highlights from our official Facebook Page.</p>
-    <div class="fb-wrap">
-      <div class="fb-frame" id="fbBox">
-        <p style="color:var(--muted);font-size:.9rem;margin:10px 0">Loading Facebook Page feed...</p>
-      </div>
-      <div class="cards" style="grid-template-columns:1fr">
-        <article class="card-box">
-          <h3>Formation &amp; Time-In</h3>
-          <p>Report to the CHMSU Formation Ground before 8:00 AM in proper prescribed uniform. Arrivals after 8:00 AM are marked Late.</p>
-        </article>
-        <article class="card-box">
-          <h3>Bearing &amp; Time-Out</h3>
-          <p>Bearing is graded at Time-In (5 = Good bearing, 4 = Violation, 3 = Late). Time-Out scanning opens at 11:00 AM.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
   <section class="sec" id="faq">
     <h2>Frequently Asked Questions</h2>
     <div class="faq">
@@ -174,11 +199,26 @@
         <p>Check the <a href="/platoons/" style="color:var(--gold)">Designated Platoons</a> page. Unit Admin updates platoon assignments there directly.</p>
       </details>
       <details>
-        <summary>Why is the Facebook feed blank on my browser?</summary>
-        <p>Some mobile browsers or ad-blockers block third-party Facebook embeds. You can still click the direct Facebook Page link inside that box to view all posts.</p>
+        <summary>Where can I see more photos and unit advisories?</summary>
+        <p>Visit our <a href="https://www.facebook.com/chmsurumainofficialpage" target="_blank" rel="noopener noreferrer" style="color:var(--gold)">CHMSU ROTC Official Facebook Page</a> for full photo albums and live updates.</p>
       </details>
     </div>
   </section>
+
+  <div id="actModal" class="act-modal" hidden>
+    <div class="act-modal-card">
+      <img id="amImg" alt="" hidden>
+      <div class="act-modal-body">
+        <small id="amDate" style="color:var(--gold);font-weight:700"></small>
+        <h3 id="amTitle"></h3>
+        <p id="amSum"></p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end">
+          <a id="amFb" class="btn-cta" href="#" target="_blank" rel="noopener noreferrer" hidden>View on Facebook &nearr;</a>
+          <button type="button" id="amClose" class="btn-ghost" style="cursor:pointer">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <footer>
     <div><b>CHMSU ROTC Unit</b> · 605th Community Defense Center, 6RCDG, RESCOM, PA · Talisay City, Negros Occidental</div>
@@ -193,18 +233,58 @@
 
 <script src="/assets/brand.js"></script>
 <script>
-// Set your unit's public Facebook Page URL below:
-const FB_PAGE_URL = 'https://www.facebook.com/chmsurumainofficialpage';
+const FALLBACK_ACT = [
+  { title: 'CHMSU ROTC Unit Opening Formation & Orientation', event_date: 'Saturday Formation', summary: 'All Basic and Advance ROTC cadets report in prescribed uniform. Post unit highlights and photos from /admin/ -> Unit Site.', photo_url: '', fb_url: 'https://www.facebook.com/chmsurumainofficialpage' },
+  { title: 'Cadet QR Attendance & Bearing Inspection System Launch', event_date: 'Unit Advisory', summary: 'Download your personal QR ID card from the QR ID Portal before arriving at formation.', photo_url: '', fb_url: 'https://www.facebook.com/chmsurumainofficialpage' },
+  { title: 'Designated Platoon Assignments & Formation Areas', event_date: 'Announcement', summary: 'Check your company and platoon designation on the Designated Platoons page.', photo_url: '', fb_url: '' },
+  { title: 'Instructors & Corps of Cadets Leadership Roster', event_date: 'Unit Directory', summary: 'Meet the CHMSU ROTC Unit Instructors and Corps of Cadets officers.', photo_url: '', fb_url: '' }
+];
+const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
-(function () {
-  const box = document.getElementById('fbBox');
-  const encoded = encodeURIComponent(FB_PAGE_URL);
-  const w = Math.min(500, Math.max(280, box.clientWidth - 28));
-  box.innerHTML =
-    '<iframe title="CHMSU ROTC Facebook Page" src="https://www.facebook.com/plugins/page.php?href=' + encoded +
-    '&tabs=timeline&width=' + w + '&height=460&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=true" ' +
-    'width="' + w + '" height="460" scrolling="no" frameborder="0" allowfullscreen="true" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>' +
-    '<div style="margin-top:10px"><a href="' + FB_PAGE_URL + '" target="_blank" rel="noopener noreferrer" style="color:var(--gold);font-weight:700;text-decoration:none">Open Facebook Page &nearr;</a></div>';
+(async function () {
+  let acts = [];
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/activities?select=*&order=sort_order.asc,id.asc', {
+      headers: { apikey: SUPABASE_ANON_KEY }
+    });
+    if (res.ok) acts = await res.json();
+  } catch (_) {}
+  if (!Array.isArray(acts) || !acts.length) acts = FALLBACK_ACT;
+
+  const imgHtml = (a, cls) => a.photo_url
+    ? '<img class="' + cls + '" src="' + esc(a.photo_url) + '" alt="' + esc(a.title) + '">'
+    : '<div class="' + cls + ' ph-img">CHMSU ROTC</div>';
+
+  const feat = acts[0];
+  document.getElementById('featWrap').innerHTML =
+    '<article class="feat-card" data-ai="0">' + imgHtml(feat, 'feat-img') +
+    '<div class="feat-body"><small>' + esc(feat.event_date || 'Unit Update') + '</small><h3>' + esc(feat.title) + '</h3>' +
+    (feat.summary ? '<p>' + esc(feat.summary) + '</p>' : '') + '</div></article>';
+
+  const rest = acts.slice(1, 4);
+  document.getElementById('moreWrap').innerHTML = rest.map((a, idx) =>
+    '<article class="mini-card" data-ai="' + (idx + 1) + '">' + imgHtml(a, 'mini-img') +
+    '<div><h4>' + esc(a.title) + '</h4><small>' + esc(a.event_date || 'Unit Update') + '</small></div></article>'
+  ).join('');
+
+  function openAct(i) {
+    const a = acts[i]; if (!a) return;
+    const img = document.getElementById('amImg');
+    if (a.photo_url) { img.src = a.photo_url; img.alt = a.title; img.hidden = false; } else { img.hidden = true; }
+    document.getElementById('amDate').textContent = a.event_date || 'CHMSU ROTC Unit';
+    document.getElementById('amTitle').textContent = a.title;
+    document.getElementById('amSum').textContent = a.summary || '';
+    const fb = document.getElementById('amFb');
+    if (a.fb_url) { fb.href = a.fb_url; fb.hidden = false; } else { fb.hidden = true; }
+    document.getElementById('actModal').hidden = false;
+  }
+  document.querySelector('.act-grid').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-ai]'); if (c) openAct(Number(c.dataset.ai));
+  });
+  document.getElementById('amClose').onclick = () => { document.getElementById('actModal').hidden = true; };
+  document.getElementById('actModal').addEventListener('click', (e) => {
+    if (e.target.id === 'actModal') document.getElementById('actModal').hidden = true;
+  });
 })();
 </script>
 </body>

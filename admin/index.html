@@ -247,6 +247,18 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
     <div id="tab-site" class="tab-pane" hidden>
       <div class="panel">
         <div class="top" style="margin-bottom:10px">
+          <h2>Recent Activities / Events (Homepage Top)</h2>
+          <div class="btns">
+            <button type="button" id="btnAddAct">+ Add Activity</button>
+            <button type="button" id="btnSaveAct" class="primary">Save Activities to Supabase</button>
+          </div>
+        </div>
+        <p class="hint" style="margin:0 0 12px">The 1st item appears as the large featured photo on the homepage; items 2&ndash;4 appear beside it under <b>More Activities and Events</b>.</p>
+        <div id="actEdList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="top" style="margin-bottom:10px">
           <h2>Designated Platoons (Public Page)</h2>
           <div class="btns">
             <button type="button" id="btnAddPlatoon">+ Add Platoon</button>
@@ -335,7 +347,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 let adminKey = '', people = [], byId = new Map(), rows = [], sel = new Set(), shown = PAGE, working = false, toastT, flashT;
 let attRecords = [], attFiltered = [], todayDate = '', supaOk = false, editingRec = null;
-let sitePlatoons = [], siteOrg = [];
+let sitePlatoons = [], siteOrg = [], siteActivities = [];
 const PLATOONS = ['', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'HQ'];
 
 // ---------- Feedback: toast + page flash, same colour language as the scanner ----------
@@ -734,6 +746,10 @@ async function loadSiteData() {
   if (!d.success) return;
   sitePlatoons = Array.isArray(d.platoons) ? d.platoons : [];
   siteOrg = Array.isArray(d.orgNodes) ? d.orgNodes : [];
+  siteActivities = Array.isArray(d.activities) ? d.activities : [];
+  if (!siteActivities.length) {
+    siteActivities = [{ title: 'CHMSU ROTC Unit Formation & Orientation', event_date: 'Saturday Formation', summary: 'Report before 8:00 AM in prescribed uniform.', photo_url: '', fb_url: 'https://www.facebook.com/chmsurumainofficialpage' }];
+  }
   if (!sitePlatoons.length) {
     sitePlatoons = [{ company: 'Alpha', name: '1st Platoon (Alpha)', leader: 'C/1LT [Sample]', area: 'North Quadrangle', members: ['Sample Cadet 1', 'Sample Cadet 2'] }];
   }
@@ -746,6 +762,24 @@ async function loadSiteData() {
   renderSiteEditors();
 }
 function renderSiteEditors() {
+  $('actEdList').innerHTML = siteActivities.map((a, i) =>
+    '<div class="ed-card" data-ai="' + i + '">' +
+      '<div class="ed-grid">' +
+        '<div><label class="hint">Headline / Title</label><input type="text" class="ac-ti" value="' + esc(a.title || '') + '" placeholder="Event title"></div>' +
+        '<div><label class="hint">Date / Label</label><input type="text" class="ac-dt" value="' + esc(a.event_date || '') + '" placeholder="e.g. Dec 24, 2026"></div>' +
+        '<div><label class="hint">Facebook Post Link (optional)</label><input type="text" class="ac-fb" value="' + esc(a.fb_url || '') + '" placeholder="https://www.facebook.com/..."></div>' +
+      '</div>' +
+      '<label class="hint">Short Summary</label>' +
+      '<textarea class="ac-sm" style="min-height:56px;margin-top:4px">' + esc(a.summary || '') + '</textarea>' +
+      '<div class="ed-photo">' +
+        (a.photo_url ? '<img src="' + esc(a.photo_url) + '" alt="Activity photo" style="border-radius:8px;width:86px;height:48px">' : '<img src="" alt="No photo" style="opacity:.25;border-radius:8px;width:86px;height:48px">') +
+        '<input type="file" class="ac-file" accept="image/*" aria-label="Import activity photo">' +
+        '<button type="button" class="ac-clr">Clear Photo</button>' +
+        '<button type="button" class="danger ac-del" style="margin-left:auto">Remove</button>' +
+      '</div>' +
+    '</div>'
+  ).join('');
+
   $('plEdList').innerHTML = sitePlatoons.map((p, i) =>
     '<div class="ed-card" data-pi="' + i + '">' +
       '<div class="ed-grid">' +
@@ -779,6 +813,13 @@ function renderSiteEditors() {
   ).join('');
 }
 function readSiteEditors() {
+  siteActivities = Array.from($('actEdList').querySelectorAll('.ed-card')).map((c, idx) => ({
+    title: c.querySelector('.ac-ti').value.trim(),
+    event_date: c.querySelector('.ac-dt').value.trim(),
+    fb_url: c.querySelector('.ac-fb').value.trim(),
+    summary: c.querySelector('.ac-sm').value.trim(),
+    photo_url: (siteActivities[idx] && siteActivities[idx].photo_url) || ''
+  }));
   sitePlatoons = Array.from($('plEdList').querySelectorAll('.ed-card')).map((c) => ({
     company: c.querySelector('.pl-co').value.trim(),
     name: c.querySelector('.pl-nm').value.trim(),
@@ -795,16 +836,16 @@ function readSiteEditors() {
     photo_url: (siteOrg[idx] && siteOrg[idx].photo_url) || ''
   }));
 }
-function resizePhoto(file) {
+function resizePhoto(file, w, h) {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const size = 160, canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
+      const tw = w || 160, th = h || 160, canvas = document.createElement('canvas');
+      canvas.width = tw; canvas.height = th;
       const ctx = canvas.getContext('2d');
-      const s = Math.min(img.width, img.height);
-      const sx = (img.width - s) / 2, sy = (img.height - s) / 2;
-      ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+      const scale = Math.max(tw / img.width, th / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      ctx.drawImage(img, (tw - dw) / 2, (th - dh) / 2, dw, dh);
       URL.revokeObjectURL(url);
       resolve(canvas.toDataURL('image/jpeg', 0.82));
     };
@@ -812,6 +853,31 @@ function resizePhoto(file) {
     img.src = url;
   });
 }
+$('btnAddAct').onclick = () => { readSiteEditors(); siteActivities.unshift({ title: 'New Activity / Event', event_date: '', summary: '', photo_url: '', fb_url: '' }); renderSiteEditors(); };
+$('actEdList').addEventListener('click', (e) => {
+  const card = e.target.closest('.ed-card'); if (!card) return;
+  const i = Number(card.dataset.ai);
+  if (e.target.classList.contains('ac-del')) { readSiteEditors(); siteActivities.splice(i, 1); renderSiteEditors(); }
+  else if (e.target.classList.contains('ac-clr')) { readSiteEditors(); siteActivities[i].photo_url = ''; renderSiteEditors(); }
+});
+$('actEdList').addEventListener('change', async (e) => {
+  if (!e.target.classList.contains('ac-file') || !e.target.files[0]) return;
+  const i = Number(e.target.closest('.ed-card').dataset.ai);
+  try {
+    readSiteEditors();
+    siteActivities[i].photo_url = await resizePhoto(e.target.files[0], 640, 360);
+    renderSiteEditors();
+    notify('Activity photo imported! Click "Save Activities to Supabase" to publish.');
+  } catch (err) { notify(err.message, 'err'); }
+});
+$('btnSaveAct').onclick = () => {
+  readSiteEditors();
+  run(async () => {
+    const d = await api('admin_save_activities', { activities: siteActivities });
+    if (!d.success) throw new Error(d.message || 'Could not save activities');
+    notify('Saved ' + d.saved + ' activity item(s) to Supabase! Live on homepage.');
+  });
+};
 $('btnAddPlatoon').onclick = () => { readSiteEditors(); sitePlatoons.push({ company: 'Alpha', name: 'New Platoon', leader: '', area: '', members: [] }); renderSiteEditors(); };
 $('plEdList').addEventListener('click', (e) => {
   if (!e.target.classList.contains('pl-del')) return;

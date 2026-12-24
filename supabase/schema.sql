@@ -72,3 +72,24 @@ create policy "Public read org_nodes" on public.org_nodes for select to anon, au
 grant select on public.platoons, public.org_nodes to anon, authenticated;
 grant select, insert, update, delete on public.platoons, public.org_nodes to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- Homepage Recent Activities / Events showcase
+create table if not exists public.activities (
+  id bigserial primary key,
+  title text not null,
+  event_date text not null default '',
+  summary text not null default '',
+  photo_url text not null default '',
+  fb_url text not null default '',
+  sort_order int not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.activities enable row level security;
+
+drop policy if exists "Public read activities" on public.activities;
+create policy "Public read activities" on public.activities for select to anon, authenticated using (true);
+
+grant select on public.activities to anon, authenticated;
+grant select, insert, update, delete on public.activities to service_role;
+grant usage, select on all sequences in schema public to service_role;

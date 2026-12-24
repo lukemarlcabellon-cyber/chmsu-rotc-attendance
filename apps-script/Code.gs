@@ -387,8 +387,9 @@ function handleAdmin_(body) {
       case 'admin_att_edit':      return adminAttEdit_(body);
       case 'admin_sync_supabase': return adminSyncSupabase_();
       case 'admin_get_site_data': return adminGetSiteData_();
-      case 'admin_save_platoons': return adminSavePlatoons_(body);
-      case 'admin_save_org':      return adminSaveOrg_(body);
+      case 'admin_save_platoons':   return adminSavePlatoons_(body);
+      case 'admin_save_org':        return adminSaveOrg_(body);
+      case 'admin_save_activities': return adminSaveActivities_(body);
       default: return { success: false, code: 'BAD_ACTION', message: 'Unknown action: ' + body.action };
     }
   } finally {
@@ -774,7 +775,8 @@ function adminGetSiteData_() {
   if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
   const platoons = supabaseRequest_(cfg, 'get', '/rest/v1/platoons?select=*&order=sort_order.asc,id.asc') || [];
   const orgNodes = supabaseRequest_(cfg, 'get', '/rest/v1/org_nodes?select=*&order=sort_order.asc,id.asc') || [];
-  return { success: true, code: 'OK', platoons: platoons, orgNodes: orgNodes };
+  const activities = supabaseRequest_(cfg, 'get', '/rest/v1/activities?select=*&order=sort_order.asc,id.asc') || [];
+  return { success: true, code: 'OK', platoons: platoons, orgNodes: orgNodes, activities: activities };
 }
 
 function adminSavePlatoons_(body) {
@@ -818,6 +820,31 @@ function adminSaveOrg_(body) {
   }).filter(function (r) { return r.role || r.name; });
   if (rows.length) {
     supabaseRequest_(cfg, 'post', '/rest/v1/org_nodes', rows, { Prefer: 'return=minimal' });
+  }
+  return { success: true, code: 'OK', saved: rows.length };
+}
+
+function adminSaveActivities_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const list = Array.isArray(body.activities) ? body.activities : [];
+  supabaseRequest_(cfg, 'delete', '/rest/v1/activities?id=gt.0', undefined, { Prefer: 'return=minimal' });
+  const rows = list.map(function (a, i) {
+    const photo = String(a.photo_url || '').trim();
+    const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo)) ? photo : '';
+    const fb = String(a.fb_url || '').trim();
+    const safeFb = /^https?:\/\//i.test(fb) ? fb : '';
+    return {
+      title: cleanName_(a.title || '').slice(0, 140),
+      event_date: cleanName_(a.event_date || '').slice(0, 40),
+      summary: String(a.summary || '').replace(/\s+/g, ' ').trim().slice(0, 400),
+      photo_url: safePhoto,
+      fb_url: safeFb,
+      sort_order: i + 1
+    };
+  }).filter(function (r) { return r.title; });
+  if (rows.length) {
+    supabaseRequest_(cfg, 'post', '/rest/v1/activities', rows, { Prefer: 'return=minimal' });
   }
   return { success: true, code: 'OK', saved: rows.length };
 }
