@@ -15,15 +15,17 @@
   body { margin:0; min-height:100vh; font-family:Bitter, Georgia, serif; color:#fff; line-height:1.5;
          background:radial-gradient(900px 500px at 90% -5%, rgba(246,201,69,.17), transparent 60%),
                     linear-gradient(180deg,#06210f,#0b3d1d 60%,#1c4a12) fixed; }
-  .bar { height:8px; background:linear-gradient(90deg,#000,var(--leaf) 45%,var(--gold) 80%,var(--orange)); }
-  .shell { max-width:1080px; margin:0 auto; padding:18px 18px calc(48px + env(safe-area-inset-bottom)); }
-  .nav { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
+  .bar { height:6px; background:linear-gradient(90deg,#000,var(--leaf) 45%,var(--gold) 80%,var(--orange)); }
+  .site-head { position:sticky; top:0; z-index:30; background:rgba(6,33,15,.92); backdrop-filter:blur(10px); border-bottom:1.5px solid var(--line); box-shadow:0 6px 24px rgba(0,0,0,.35); }
+  .nav { max-width:1080px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:12px 18px; }
+  .shell { max-width:1080px; margin:0 auto; padding:22px 18px calc(48px + env(safe-area-inset-bottom)); }
   .brand { display:flex; align-items:center; gap:12px; }
-  .brand img { width:50px; height:50px; border-radius:50%; border:2px solid #fff; background:#fff; flex:none; }
-  .brand .t b { display:block; font-size:.98rem; line-height:1.2; }
-  .brand .t span { color:var(--muted); font-size:.82rem; }
+  .brand img { width:48px; height:48px; border-radius:50%; border:2px solid var(--gold); background:#fff; flex:none; box-shadow:0 2px 10px rgba(0,0,0,.4); }
+  .brand .t small { display:block; color:var(--gold); font-size:.66rem; font-weight:700; letter-spacing:.16em; text-transform:uppercase; }
+  .brand .t b { display:block; font-size:1rem; line-height:1.2; color:#fff; }
+  .brand .t span { color:var(--muted); font-size:.78rem; }
   .navlinks { display:flex; gap:6px; flex-wrap:wrap; }
-  .navlinks a { color:#fff; text-decoration:none; font-size:.88rem; font-weight:700; padding:7px 12px; border-radius:99px; border:1px solid var(--line); background:rgba(255,255,255,.06); transition:.15s; }
+  .navlinks a { color:#fff; text-decoration:none; font-size:.86rem; font-weight:700; padding:8px 14px; border-radius:99px; border:1px solid var(--line); background:rgba(255,255,255,.07); transition:.15s; }
   .navlinks a:hover, .navlinks a.on { border-color:var(--gold); color:var(--gold); }
   .navlinks a.on { background:var(--gold); color:var(--ink); }
 
@@ -47,12 +49,12 @@
 </style>
 </head>
 <body>
-<div class="bar"></div>
-<div class="shell">
-  <header class="nav">
+<header class="site-head">
+  <div class="bar"></div>
+  <div class="nav">
     <div class="brand">
       <img id="logoA" alt="CHMSU seal">
-      <div class="t"><b>CHMSU ROTC Unit</b><span>605th CDC, 6RCDG, RESCOM, PA · Talisay City</span></div>
+      <div class="t"><small>Headquarters</small><b>CHMSU ROTC Unit</b><span>605th CDC, 6RCDG, RESCOM, PA · Talisay City</span></div>
       <img id="logoB" alt="ROTC Hard Corps Society seal">
     </div>
     <nav class="navlinks" aria-label="Site navigation">
@@ -61,7 +63,9 @@
       <a href="/platoons/">Platoons</a>
       <a href="/org-charts/" class="on">Org Charts</a>
     </nav>
-  </header>
+  </div>
+</header>
+<div class="shell">
 
   <h1>Organizational Charts</h1>
   <p class="lead">CHMSU ROTC Unit Instructors &amp; Tactical Staff and the Corps of Cadets leadership, updated by Unit Admin.</p>

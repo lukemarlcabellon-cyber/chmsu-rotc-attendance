@@ -16,16 +16,17 @@
   body { margin:0; min-height:100vh; font-family:Bitter, Georgia, serif; color:#fff; line-height:1.55;
          background:radial-gradient(900px 500px at 90% -5%, rgba(246,201,69,.17), transparent 60%),
                     linear-gradient(180deg,#06210f,#0b3d1d 60%,#1c4a12) fixed; }
-  .bar { height:8px; background:linear-gradient(90deg,#000,var(--leaf) 45%,var(--gold) 80%,var(--orange)); }
-  .shell { max-width:1080px; margin:0 auto; padding:18px 18px calc(48px + env(safe-area-inset-bottom)); }
-  .nav { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
+  .bar { height:6px; background:linear-gradient(90deg,#000,var(--leaf) 45%,var(--gold) 80%,var(--orange)); }
+  .site-head { position:sticky; top:0; z-index:30; background:rgba(6,33,15,.92); backdrop-filter:blur(10px); border-bottom:1.5px solid var(--line); box-shadow:0 6px 24px rgba(0,0,0,.35); }
+  .nav { max-width:1080px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:12px 18px; }
   .brand { display:flex; align-items:center; gap:12px; }
-  .brand img { width:50px; height:50px; border-radius:50%; border:2px solid #fff; background:#fff; flex:none; }
+  .brand img { width:48px; height:48px; border-radius:50%; border:2px solid var(--gold); background:#fff; flex:none; box-shadow:0 2px 10px rgba(0,0,0,.4); }
   .brand .t { flex:1; min-width:0; }
-  .brand .t b { display:block; font-size:.98rem; line-height:1.2; }
-  .brand .t span { color:var(--muted); font-size:.82rem; }
+  .brand .t small { display:block; color:var(--gold); font-size:.66rem; font-weight:700; letter-spacing:.16em; text-transform:uppercase; }
+  .brand .t b { display:block; font-size:1rem; line-height:1.2; color:#fff; }
+  .brand .t span { color:var(--muted); font-size:.78rem; }
   .navlinks { display:flex; gap:6px; flex-wrap:wrap; }
-  .navlinks a { color:#fff; text-decoration:none; font-size:.88rem; font-weight:700; padding:7px 12px; border-radius:99px; border:1px solid var(--line); background:rgba(255,255,255,.06); transition:.15s; }
+  .navlinks a { color:#fff; text-decoration:none; font-size:.86rem; font-weight:700; padding:8px 14px; border-radius:99px; border:1px solid var(--line); background:rgba(255,255,255,.07); transition:.15s; }
   .navlinks a:hover, .navlinks a:focus-visible, .navlinks a.on { border-color:var(--gold); color:var(--gold); outline:none; }
   .navlinks a.on { background:var(--gold); color:var(--ink); }
 
@@ -33,7 +34,10 @@
   h1 { font-size:clamp(2rem,5.5vw,3.1rem); }
   h2 { font-size:clamp(1.45rem,4vw,2rem); }
 
-  .act-sec { margin-top:22px; padding:24px 20px; border-radius:20px; border:1.5px solid var(--line);
+  .shell { max-width:1080px; margin:0 auto; padding:22px 18px calc(48px + env(safe-area-inset-bottom)); }
+  .hero { margin-top:0; padding:28px 22px; border-radius:20px; border:1.5px solid var(--line);
+          background:linear-gradient(135deg, rgba(246,201,69,.14), rgba(6,122,62,.22) 55%, rgba(0,0,0,.25)); display:grid; gap:16px; }
+  .act-sec { margin-top:30px; padding:24px 20px; border-radius:20px; border:1.5px solid var(--line);
              background:linear-gradient(135deg, rgba(6,122,62,.28), rgba(6,33,15,.85)); }
   .act-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
   .act-head h1 { margin:0; font-size:clamp(1.55rem,4vw,2.2rem); }
@@ -64,8 +68,6 @@
   .act-modal-body h3 { margin:4px 0 8px; color:#fff; font-size:1.2rem; }
   .act-modal-body p { margin:0 0 14px; color:var(--muted); font-size:.95rem; }
 
-  .hero { margin-top:34px; padding:26px 22px; border-radius:20px; border:1.5px solid var(--line);
-          background:linear-gradient(135deg, rgba(246,201,69,.14), rgba(6,122,62,.22) 55%, rgba(0,0,0,.25)); display:grid; gap:16px; }
   .hero-badge { display:inline-block; width:fit-content; padding:4px 12px; border-radius:99px; font-size:.76rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
                 background:rgba(246,201,69,.18); color:var(--gold); border:1px solid rgba(246,201,69,.45); }
   .hero p { margin:0; color:var(--muted); max-width:46rem; }
@@ -111,12 +113,12 @@
 </style>
 </head>
 <body>
-<div class="bar"></div>
-<div class="shell">
-  <header class="nav">
+<header class="site-head">
+  <div class="bar"></div>
+  <div class="nav">
     <div class="brand">
       <img id="logoA" alt="CHMSU seal">
-      <div class="t"><b>CHMSU ROTC Unit</b><span>605th CDC, 6RCDG, RESCOM, PA · Talisay City</span></div>
+      <div class="t"><small>Headquarters</small><b>CHMSU ROTC Unit</b><span>605th CDC, 6RCDG, RESCOM, PA · Talisay City</span></div>
       <img id="logoB" alt="ROTC Hard Corps Society seal">
     </div>
     <nav class="navlinks" aria-label="Site navigation">
@@ -125,25 +127,12 @@
       <a href="/platoons/">Platoons</a>
       <a href="/org-charts/">Org Charts</a>
     </nav>
-  </header>
-
-  <section class="act-sec" aria-label="Recent Activities and Events">
-    <div class="act-head">
-      <h1>Recent Activities / Events</h1>
-      <a href="https://www.facebook.com/chmsurumainofficialpage" target="_blank" rel="noopener noreferrer">Official Facebook Page &nearr;</a>
-    </div>
-    <div class="act-grid">
-      <div id="featWrap"></div>
-      <div>
-        <div class="more-title">More Activities and Events</div>
-        <div class="more-list" id="moreWrap"></div>
-      </div>
-    </div>
-  </section>
-
+  </div>
+</header>
+<div class="shell">
   <section class="hero" aria-label="Unit overview">
     <span class="hero-badge">Magisterium et Excellentia · 605th CDC, 6RCDG, RESCOM, PA</span>
-    <h2 style="font-size:clamp(1.6rem,4.5vw,2.4rem)">Carlos Hilado Memorial State University ROTC Unit</h2>
+    <h1>Carlos Hilado Memorial State University ROTC Unit</h1>
     <p>Official digital portal of the CHMSU Reserve Officers' Training Corps Unit in Talisay City, Negros Occidental. Stay updated on unit announcements, check platoon designations, view our leadership charts, and access your Cadet QR ID.</p>
     <div class="hero-acts">
       <a class="btn-cta" href="/qr-id/">Get Cadet QR ID</a>
@@ -158,6 +147,20 @@
       <div class="mv-card">
         <b>Unit Vision</b>
         <p>A model ROTC unit in Western Visayas recognized for excellence in military bearing, civic responsibility, and academic integrity.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="act-sec" aria-label="Recent Activities and Events">
+    <div class="act-head">
+      <h2 style="margin:0;font-size:clamp(1.45rem,4vw,2rem)">Recent Activities / Events</h2>
+      <a href="https://www.facebook.com/chmsurumainofficialpage" target="_blank" rel="noopener noreferrer">Official Facebook Page &nearr;</a>
+    </div>
+    <div class="act-grid">
+      <div id="featWrap"></div>
+      <div>
+        <div class="more-title">More Activities and Events</div>
+        <div class="more-list" id="moreWrap"></div>
       </div>
     </div>
   </section>
