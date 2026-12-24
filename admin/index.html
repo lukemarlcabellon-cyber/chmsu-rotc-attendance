@@ -509,7 +509,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script>
 // ======================== CONFIGURATION ========================
 const API_URL = 'https://script.google.com/macros/s/AKfycbyfLSkMLp22g6Rpw7zKJskTm7VAp0VJSIWLacMIBQ01L1Zn7og-LxXql5D_JwC5dozU8w/exec';   // same /exec URL used by index.html
@@ -1931,9 +1931,39 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   const semShort = gradeSem === '2nd' ? '2ND_SEM' : '1ST_SEM';
   const ws1 = {};
 
-  const setCell = (ws, addr, v, t, f) => {
-    if (f) ws[addr] = { t: t || 'n', f };
-    else if (v !== '' && v != null) ws[addr] = { t: t || (typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's'), v };
+  const thinBorder = {
+    top: { style: 'thin', color: { rgb: '000000' } },
+    bottom: { style: 'thin', color: { rgb: '000000' } },
+    left: { style: 'thin', color: { rgb: '000000' } },
+    right: { style: 'thin', color: { rgb: '000000' } }
+  };
+  const baseFont = { name: 'Arial', sz: 10, color: { rgb: '000000' } };
+  const boldFont = { name: 'Arial', sz: 10, bold: true, color: { rgb: '000000' } };
+  const hdrStyle = (rot) => ({
+    font: boldFont,
+    border: thinBorder,
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true, ...(rot ? { textRotation: rot } : {}) }
+  });
+  const dataStyle = (align, extra = {}) => ({
+    font: extra.bold ? boldFont : baseFont,
+    border: thinBorder,
+    alignment: { horizontal: align || 'center', vertical: 'center' },
+    ...(extra.fill ? { fill: { patternType: 'solid', fgColor: { rgb: extra.fill } } } : {}),
+    ...(extra.numFmt ? { numFmt: extra.numFmt } : {})
+  });
+  const demFill = (v) => {
+    const num = Number(v);
+    if (num === 5) return 'E2EFDA';
+    if (num === 4) return 'DDEBF7';
+    if (num === 3) return 'FCE4D6';
+    if (num === 1) return 'F8CBAD';
+    return null;
+  };
+
+  const setCell = (ws, addr, v, t, f, s) => {
+    if (f) ws[addr] = { t: t || 'n', f, ...(s ? { s } : {}) };
+    else if (v !== '' && v != null) ws[addr] = { t: t || (typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's'), v, ...(s ? { s } : {}) };
+    else if (s) ws[addr] = { t: 's', v: '', s };
   };
 
   const n = Math.max(1, datesUsed.length || 8);
@@ -1951,60 +1981,76 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
 
   const colL = (c) => XLSX.utils.encode_col(c);
 
-  setCell(ws1, 'A1', `${semLabel} AY ${gradeAy}`, 's');
-  setCell(ws1, `${colL(attCountC)}1`, 'ATTENDANCE', 's');
-  setCell(ws1, `${colL(attAvgC)}1`, 'Average', 's');
-  setCell(ws1, `${colL(demAvgC)}1`, 'Average', 's');
-  setCell(ws1, `${colL(examAvgC)}1`, 'Average', 's');
+  // Pre-fill header grid (rows 1-3, cols A..gradeC) so every cell & merged border renders cleanly
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c <= gradeC; c++) {
+      setCell(ws1, XLSX.utils.encode_cell({ r, c }), '', 's', null, hdrStyle(0));
+    }
+  }
 
-  setCell(ws1, `${colL(attStartC)}2`, 'ATTENDANCE', 's');
-  setCell(ws1, `${colL(demStartC)}2`, 'DEMERIT', 's');
-  setCell(ws1, `${colL(midC)}2`, 'EXAM', 's');
+  setCell(ws1, 'A1', `${semLabel} AY ${gradeAy}`, 's', null, {
+    font: { name: 'Arial', sz: 11, bold: true, color: { rgb: '000000' } },
+    border: thinBorder,
+    alignment: { horizontal: 'center', vertical: 'center' }
+  });
+  setCell(ws1, `${colL(attCountC)}1`, 'ATTENDANCE', 's', null, hdrStyle(90));
+  setCell(ws1, `${colL(attAvgC)}1`, 'Average', 's', null, hdrStyle(90));
+  setCell(ws1, `${colL(demAvgC)}1`, 'Average', 's', null, hdrStyle(90));
+  setCell(ws1, `${colL(examAvgC)}1`, 'Average', 's', null, hdrStyle(90));
+
+  setCell(ws1, `${colL(attStartC)}2`, 'ATTENDANCE', 's', null, hdrStyle(0));
+  setCell(ws1, `${colL(demStartC)}2`, 'DEMERIT', 's', null, hdrStyle(0));
+  setCell(ws1, `${colL(midC)}2`, 'EXAM', 's', null, hdrStyle(0));
 
   [gradeColLabels.nr, gradeColLabels.name, gradeColLabels.designation, gradeColLabels.gender, gradeColLabels.course].forEach((h, idx) => {
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: idx }), h, 's');
+    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: idx }), h, 's', null, hdrStyle(0));
   });
   for (let i = 0; i < n; i++) {
     const dStr = datesUsed[i] || '';
-    if (dStr) {
-      setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: attStartC + i }), dStr, 's');
-      setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: demStartC + i }), dStr, 's');
-    }
+    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: attStartC + i }), dStr, 's', null, hdrStyle(90));
+    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: demStartC + i }), dStr, 's', null, hdrStyle(90));
   }
-  setCell(ws1, `${colL(midC)}3`, gradeColLabels.midterm, 's');
-  setCell(ws1, `${colL(endC)}3`, gradeColLabels.endterm, 's');
-  setCell(ws1, `${colL(gradeC)}3`, gradeColLabels.grade, 's');
+  setCell(ws1, `${colL(midC)}3`, gradeColLabels.midterm, 's', null, hdrStyle(90));
+  setCell(ws1, `${colL(endC)}3`, gradeColLabels.endterm, 's', null, hdrStyle(90));
+  setCell(ws1, `${colL(gradeC)}3`, gradeColLabels.grade, 's', null, hdrStyle(0));
 
   sourceRows.forEach((row, idx) => {
     const r = idx + 4;
     const nrNum = Number(row.nr);
-    setCell(ws1, `A${r}`, isFinite(nrNum) && row.nr !== '' && /^\d+$/.test(String(row.nr).trim()) ? nrNum : String(row.nr || idx + 1));
-    setCell(ws1, `B${r}`, row.name, 's');
-    if (row.designation) setCell(ws1, `C${r}`, row.designation, 's');
-    if (row.gender) setCell(ws1, `D${r}`, row.gender, 's');
-    if (row.course) setCell(ws1, `E${r}`, row.course, 's');
+    setCell(ws1, `A${r}`, isFinite(nrNum) && row.nr !== '' && /^\d+$/.test(String(row.nr).trim()) ? nrNum : String(row.nr || idx + 1), null, null, dataStyle('center'));
+    setCell(ws1, `B${r}`, row.name, 's', null, dataStyle('left'));
+    setCell(ws1, `C${r}`, row.designation || '', 's', null, dataStyle('center'));
+    setCell(ws1, `D${r}`, row.gender || '', 's', null, dataStyle('center'));
+    setCell(ws1, `E${r}`, row.course || '', 's', null, dataStyle('center'));
 
     for (let k = 0; k < n; k++) {
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), !!row.attendance[k], 'b');
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), Number(row.demerit[k]) || 0, 'n');
+      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), !!row.attendance[k], 'b', null, dataStyle('center'));
+      const dVal = Number(row.demerit[k]) || 0;
+      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), dVal, 'n', null, dataStyle('center', { fill: demFill(dVal), numFmt: '0' }));
     }
-    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`);
-    setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`);
-    setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`);
-    setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`);
-    if (row.midterm !== '' && row.midterm != null) setCell(ws1, `${colL(midC)}${r}`, Number(row.midterm), 'n');
-    if (row.endterm !== '' && row.endterm != null) setCell(ws1, `${colL(endC)}${r}`, Number(row.endterm), 'n');
-    setCell(ws1, `${colL(examAvgC)}${r}`, null, 'n', `(${colL(endC)}${r}/50)*0.4`);
-    setCell(ws1, `${colL(gradeC)}${r}`, null, 'n', `ROUND((${colL(attAvgC)}${r} + ${colL(demAvgC)}${r} + ${colL(examAvgC)}${r}) * 100, 0)`);
+    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`, dataStyle('center', { numFmt: '0' }));
+    setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`, dataStyle('center', { numFmt: '0.##' }));
+    setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`, dataStyle('center', { numFmt: '0' }));
+    setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`, dataStyle('center', { numFmt: '0.##' }));
+    setCell(ws1, `${colL(blankZ)}${r}`, '', 's', null, dataStyle('center'));
+    const midVal = (row.midterm !== '' && row.midterm != null) ? Number(row.midterm) : '';
+    const endVal = (row.endterm !== '' && row.endterm != null) ? Number(row.endterm) : '';
+    setCell(ws1, `${colL(midC)}${r}`, midVal, midVal !== '' ? 'n' : 's', null, dataStyle('center', { numFmt: '0.##' }));
+    setCell(ws1, `${colL(endC)}${r}`, endVal, endVal !== '' ? 'n' : 's', null, dataStyle('center', { numFmt: '0.##' }));
+    const missingEnd = endVal === '' || Number(endVal) === 0;
+    setCell(ws1, `${colL(examAvgC)}${r}`, null, 'n', `(${colL(endC)}${r}/50)*0.4`, dataStyle('center', { numFmt: '0.##', ...(missingEnd && !isTemplate ? { fill: 'FF0000' } : {}) }));
+    setCell(ws1, `${colL(gradeC)}${r}`, null, 'n', `ROUND((${colL(attAvgC)}${r} + ${colL(demAvgC)}${r} + ${colL(examAvgC)}${r}) * 100, 0)`, dataStyle('center', { bold: true, numFmt: '0' }));
   });
 
   const lastRow = 3 + sourceRows.length;
   ws1['!ref'] = `A1:${colL(gradeC)}${lastRow}`;
   ws1['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 1 } },
+    { s: { r: 0, c: 2 }, e: { r: 0, c: attStartC + n - 1 } },
     { s: { r: 1, c: attStartC }, e: { r: 1, c: attStartC + n - 1 } },
     { s: { r: 0, c: attCountC }, e: { r: 2, c: attCountC } },
     { s: { r: 0, c: attAvgC }, e: { r: 2, c: attAvgC } },
+    { s: { r: 0, c: demStartC }, e: { r: 0, c: demStartC + n - 1 } },
     { s: { r: 1, c: demStartC }, e: { r: 1, c: demStartC + n - 1 } },
     { s: { r: 0, c: demSumC }, e: { r: 2, c: demSumC } },
     { s: { r: 0, c: demAvgC }, e: { r: 2, c: demAvgC } },
@@ -2012,43 +2058,70 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     { s: { r: 0, c: examAvgC }, e: { r: 2, c: examAvgC } }
   ];
   ws1['!views'] = [{ state: 'frozen', xSplit: 5, ySplit: 3 }];
-  ws1['!cols'] = [{ wch: 5 }, { wch: 30 }, { wch: 12 }, { wch: 8 }, { wch: 14 }];
+  const cols1 = [{ wch: 5 }, { wch: 30 }, { wch: 14 }, { wch: 9 }, { wch: 14 }];
+  for (let i = 0; i < n; i++) cols1.push({ wch: 4.5 });
+  cols1.push({ wch: 5.5 }, { wch: 6.5 });
+  for (let i = 0; i < n; i++) cols1.push({ wch: 4.5 });
+  cols1.push({ wch: 5.5 }, { wch: 6.5 }, { wch: 4 }, { wch: 8 }, { wch: 8 }, { wch: 6.5 }, { wch: 9 });
+  ws1['!cols'] = cols1;
+  const rows1 = [{ hpt: 22 }, { hpt: 20 }, { hpt: 74 }];
+  for (let i = 0; i < sourceRows.length; i++) rows1.push({ hpt: 18 });
+  ws1['!rows'] = rows1;
 
   const ws2 = {};
-  setCell(ws2, 'A1', `CHMSURU MS1-AY${gradeAy.replace(/20(\d{2})/g, '$1')} MIDTERM ATTENDANCE & DEMERIT SUMMARY (${semLabel})`, 's');
-  setCell(ws2, 'A2', `Automated cross-match of ${sourceRows.length} Talisay cadets across ${n} training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)`, 's');
+  setCell(ws2, 'A1', `CHMSURU MS1-AY${gradeAy.replace(/20(\d{2})/g, '$1')} MIDTERM ATTENDANCE & DEMERIT SUMMARY (${semLabel})`, 's', null, {
+    font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '1F4E78' } },
+    alignment: { horizontal: 'left', vertical: 'center' }
+  });
+  setCell(ws2, 'A2', `Automated cross-match of ${sourceRows.length} Talisay cadets across ${n} training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)`, 's', null, {
+    font: { name: 'Arial', sz: 10, italic: true, color: { rgb: '333333' } },
+    alignment: { horizontal: 'left', vertical: 'center' }
+  });
+  const sumHdrStyle = {
+    font: { name: 'Arial', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+    fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
+    border: thinBorder,
+    alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
+  };
   ['Training Date','Session Type','Total Cadets','Present Count','Attendance Rate','Perfect (5)','No Log-out (4)','Late (3)','Absent (1)','Avg Score'].forEach((h, idx) => {
-    setCell(ws2, XLSX.utils.encode_cell({ r: 3, c: idx }), h, 's');
+    setCell(ws2, XLSX.utils.encode_cell({ r: 3, c: idx }), h, 's', null, sumHdrStyle);
   });
 
   for (let i = 0; i < n; i++) {
     const r = 5 + i;
     const ac = colL(attStartC + i), dc = colL(demStartC + i);
-    setCell(ws2, `A${r}`, datesUsed[i] || '', 's');
-    setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's');
-    setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`);
-    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`);
-    setCell(ws2, `E${r}`, null, 'n', `D${r}/C${r}`);
-    setCell(ws2, `F${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 5)`);
-    setCell(ws2, `G${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 4)`);
-    setCell(ws2, `H${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 3)`);
-    setCell(ws2, `I${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 1)`);
-    setCell(ws2, `J${r}`, null, 'n', `AVERAGE('TALISAY (Cadets)'!${dc}4:${dc}${lastRow})`);
+    const zebra = (i % 2 === 1) ? 'F9FAFC' : null;
+    setCell(ws2, `A${r}`, datesUsed[i] || '', 's', null, dataStyle('center', { fill: zebra }));
+    setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's', null, dataStyle('left', { fill: zebra }));
+    setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `E${r}`, null, 'n', `D${r}/C${r}`, dataStyle('center', { fill: zebra, numFmt: '0.0%' }));
+    setCell(ws2, `F${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 5)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `G${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 4)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `H${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 3)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `I${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 1)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `J${r}`, null, 'n', `AVERAGE('TALISAY (Cadets)'!${dc}4:${dc}${lastRow})`, dataStyle('center', { fill: zebra, numFmt: '0.00' }));
   }
   const ovRow = 5 + n;
   const endSumR = 4 + n;
-  setCell(ws2, `A${ovRow}`, 'OVERALL / AVERAGE', 's');
-  setCell(ws2, `B${ovRow}`, `All ${n} Training Days`, 's');
-  setCell(ws2, `C${ovRow}`, null, 'n', `AVERAGE(C5:C${endSumR})`);
-  setCell(ws2, `D${ovRow}`, null, 'n', `AVERAGE(D5:D${endSumR})`);
-  setCell(ws2, `E${ovRow}`, null, 'n', `AVERAGE(E5:E${endSumR})`);
-  setCell(ws2, `F${ovRow}`, null, 'n', `SUM(F5:F${endSumR})`);
-  setCell(ws2, `G${ovRow}`, null, 'n', `SUM(G5:G${endSumR})`);
-  setCell(ws2, `H${ovRow}`, null, 'n', `SUM(H5:H${endSumR})`);
-  setCell(ws2, `I${ovRow}`, null, 'n', `SUM(I5:I${endSumR})`);
-  setCell(ws2, `J${ovRow}`, null, 'n', `AVERAGE(J5:J${endSumR})`);
+  const ovStyle = (align, numFmt) => dataStyle(align, { bold: true, fill: 'D9E1F2', numFmt });
+  setCell(ws2, `A${ovRow}`, 'OVERALL / AVERAGE', 's', null, ovStyle('center'));
+  setCell(ws2, `B${ovRow}`, `All ${n} Training Days`, 's', null, ovStyle('left'));
+  setCell(ws2, `C${ovRow}`, null, 'n', `AVERAGE(C5:C${endSumR})`, ovStyle('center', '#,##0'));
+  setCell(ws2, `D${ovRow}`, null, 'n', `AVERAGE(D5:D${endSumR})`, ovStyle('center', '#,##0'));
+  setCell(ws2, `E${ovRow}`, null, 'n', `AVERAGE(E5:E${endSumR})`, ovStyle('center', '0.0%'));
+  setCell(ws2, `F${ovRow}`, null, 'n', `SUM(F5:F${endSumR})`, ovStyle('center', '#,##0'));
+  setCell(ws2, `G${ovRow}`, null, 'n', `SUM(G5:G${endSumR})`, ovStyle('center', '#,##0'));
+  setCell(ws2, `H${ovRow}`, null, 'n', `SUM(H5:H${endSumR})`, ovStyle('center', '#,##0'));
+  setCell(ws2, `I${ovRow}`, null, 'n', `SUM(I5:I${endSumR})`, ovStyle('center', '#,##0'));
+  setCell(ws2, `J${ovRow}`, null, 'n', `AVERAGE(J5:J${endSumR})`, ovStyle('center', '0.00'));
   ws2['!ref'] = `A1:J${ovRow}`;
+  ws2['!merges'] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } },
+    { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }
+  ];
   ws2['!cols'] = [{ wch: 16 }, { wch: 22 }, { wch: 13 }, { wch: 14 }, { wch: 15 }, { wch: 11 }, { wch: 14 }, { wch: 10 }, { wch: 11 }, { wch: 11 }];
+  ws2['!rows'] = [{ hpt: 22 }, { hpt: 18 }, { hpt: 10 }, { hpt: 26 }];
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws1, 'TALISAY (Cadets)');
