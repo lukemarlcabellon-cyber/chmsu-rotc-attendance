@@ -269,6 +269,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
               <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
             </label>
             <button type="button" id="gAddRow">+ Add Cadet</button>
+            <button type="button" id="gSyncQr" title="Match Live QR Attendance scans into the 8 session columns">Sync QR Scans &rarr; Grades</button>
             <button type="button" id="gSave" class="primary">Save to Database</button>
             <button type="button" id="gExport" class="good">Export Exact Excel (.xlsx)</button>
           </div>
@@ -404,6 +405,33 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 <div id="toast" role="status"></div>
 <div id="printSheet"></div>
 <div id="printReport"></div>
+
+<!-- ===== ADD CADET + AUTO QR MODAL (GRADE ENCODING) ===== -->
+<div id="addCadetModal" class="modal" hidden>
+  <div class="modal-card">
+    <h2>Add Cadet &amp; Generate QR Code</h2>
+    <div id="acFormWrap">
+      <div class="fg"><label>Full Name (e.g. Dela Cruz, Juan A)</label><input id="acName" type="text" placeholder="Last Name, First Name MI"></div>
+      <div class="fg"><label>Platoon / Designation</label><input id="acDesig" type="text" placeholder="e.g. Alpha, 1st Platoon"></div>
+      <div class="row" style="gap:8px;margin-top:0">
+        <div class="fg" style="flex:1"><label>Gender</label><input id="acGender" type="text" placeholder="M / F"></div>
+        <div class="fg" style="flex:1"><label>Course</label><input id="acCourse" type="text" placeholder="e.g. BSIT"></div>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button type="button" id="acCancel">Cancel</button>
+        <button type="button" id="acSave" class="good">Add Cadet &amp; Generate QR</button>
+      </div>
+    </div>
+    <div id="acQrPreview" hidden style="text-align:center;margin-top:8px">
+      <canvas id="acQrCanvas" style="max-width:240px;border-radius:10px;border:2px solid var(--gold)"></canvas>
+      <p id="acQrMeta" class="hint" style="margin:8px 0"></p>
+      <div class="row" style="justify-content:center;gap:8px">
+        <button type="button" id="acDlQr" class="primary">Download QR Card (.png)</button>
+        <button type="button" id="acDone">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- ===== EDIT / EXCUSE / GRADE OVERRIDE MODAL ===== -->
 <div id="editModal" class="modal" hidden>
@@ -1195,7 +1223,7 @@ function renderGrades() {
       <td><input type="number" min="0" max="100" step="any" class="ge-inp ge-exam" data-gi="${i}" data-f="endterm" value="${esc(r.endterm)}"></td>
       <td class="ge-calc" data-cea="${i}">${(c.examAvg * 100).toFixed(1)}%</td>
       <td class="ge-calc" data-cfg="${i}">${c.finalGrade}</td>
-      <td><button type="button" data-gdel="${i}" title="Remove row" style="padding:3px 7px;font-size:.75rem">✕</button></td>`;
+      <td><button type="button" data-gqr="${i}" title="View / Download QR" style="padding:3px 7px;font-size:.72rem;margin-right:3px">QR</button><button type="button" data-gdel="${i}" title="Remove row" style="padding:3px 7px;font-size:.75rem">✕</button></td>`;
     tbody.appendChild(tr);
   });
 
@@ -1233,6 +1261,66 @@ function renderGrades() {
     gradeRows.splice(+btn.dataset.gdel, 1);
     renderGrades();
   });
+  tbody.querySelectorAll('[data-gqr]').forEach(btn => btn.onclick = () => {
+    const r = gradeRows[+btn.dataset.gqr];
+    if (!r || !r.name) return toast('Enter cadet name first', false);
+    const pMatch = people.find(p => p.name.trim().toLowerCase() === r.name.trim().toLowerCase());
+    showGeneratedQrModal(pMatch ? pMatch.id : (r.nr || 'CADET'), r.name, r.designation);
+  });
+}
+
+function normDateKey(s) {
+  const str = String(s || '').trim();
+  if (!str) return '';
+  let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${+m[1]}-${+m[2]}-${+m[3]}`;
+  m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m) {
+    const yr = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+    return `${yr}-${+m[1]}-${+m[2]}`;
+  }
+  return str.toLowerCase();
+}
+
+function syncQrToGrades(silent) {
+  if (!gradeRows.length || !attRecords.length) {
+    if (!silent) toast('No Live Attendance scans or cadet grade rows to sync.', false);
+    return 0;
+  }
+  const dateMap = new Map();
+  gradeDates.forEach((d, k) => {
+    const key = normDateKey(d);
+    if (key) dateMap.set(key, k);
+  });
+  const rowByName = new Map();
+  gradeRows.forEach((r) => {
+    if (r.name) rowByName.set(r.name.trim().toLowerCase(), r);
+  });
+  let updated = 0;
+  attRecords.forEach((rec) => {
+    const k = dateMap.get(normDateKey(rec.date));
+    const gr = rec.name ? rowByName.get(rec.name.trim().toLowerCase()) : null;
+    if (k === undefined || !gr) return;
+    if (!/absent/i.test(rec.status || '')) {
+      gr.attendance[k] = true;
+      const sc = Number(rec.score);
+      gr.demerit[k] = isFinite(sc) && sc > 0 ? sc : (/late/i.test(rec.status || '') ? 3 : (rec.timeOut ? 5 : 4));
+      updated++;
+    }
+  });
+  if (updated) renderGrades();
+  if (!silent) toast(updated ? `Synced ${updated} QR scan(s) into Semester Grades!` : 'No matching dates/names found between Live Attendance and the 8 session dates.');
+  return updated;
+}
+
+function showGeneratedQrModal(id, name, desig) {
+  $('acFormWrap').hidden = true;
+  $('acQrPreview').hidden = false;
+  const c = $('acQrCanvas');
+  drawCard(c, id, name, 8);
+  $('acQrMeta').textContent = `${name} · ID: ${id}${desig ? ' · ' + desig : ''}`;
+  $('acDlQr').onclick = () => download({ id, name });
+  $('addCadetModal').hidden = false;
 }
 
 async function loadGrades(sem) {
@@ -1244,17 +1332,68 @@ async function loadGrades(sem) {
   if ($('gAy')) $('gAy').value = gradeAy;
   gradeDates = (Array.isArray(cfg.dates) && cfg.dates.length === 8 ? cfg.dates : DEFAULT_GRADE_DATES).map(formatExcelDate);
   gradeSessionTypes = Array.isArray(cfg.session_types) && cfg.session_types.length === 8 ? cfg.session_types.slice() : DEFAULT_SESSION_TYPES.slice();
-  gradeRows = (d.rows || []).map((r, i) => normGradeRow(r, i));
+  let rawRows = d.rows || [];
+  let seededFrom1st = false;
+  if (!rawRows.length && gradeSem === '2nd') {
+    const d1 = await api('admin_get_grades', { semester: '1st' });
+    if (d1 && Array.isArray(d1.rows) && d1.rows.length) {
+      rawRows = d1.rows.map((r, i) => ({
+        nr: r.nr || i + 1,
+        name: r.name,
+        designation: r.designation,
+        gender: r.gender,
+        course: r.course,
+        attendance: [false,false,false,false,false,false,false,false],
+        demerit: [1,1,1,1,1,1,1,1],
+        midterm: '',
+        endterm: ''
+      }));
+      seededFrom1st = true;
+    }
+  }
+  gradeRows = rawRows.map((r, i) => normGradeRow(r, i));
   renderGradeDates();
   renderGrades();
+  if (seededFrom1st) toast('Loaded cadet names from 1st Sem for 2nd Sem (independent & ready to edit/save).');
 }
 
 if ($('gSem')) $('gSem').onchange = () => loadGrades($('gSem').value).catch(err => toast(err.message, false));
 if ($('gLoad')) $('gLoad').onclick = () => loadGrades($('gSem').value).catch(err => toast(err.message, false));
 if ($('gSearch')) $('gSearch').oninput = () => renderGrades();
+if ($('gSyncQr')) $('gSyncQr').onclick = () => syncQrToGrades(false);
 if ($('gAddRow')) $('gAddRow').onclick = () => {
-  gradeRows.push(normGradeRow({ nr: gradeRows.length + 1, name: '', designation: '', gender: '', course: '' }, gradeRows.length));
+  $('acName').value = ''; $('acDesig').value = ''; $('acGender').value = ''; $('acCourse').value = '';
+  $('acFormWrap').hidden = false; $('acQrPreview').hidden = true;
+  $('addCadetModal').hidden = false;
+  setTimeout(() => $('acName').focus(), 50);
+};
+if ($('acCancel')) $('acCancel').onclick = () => { $('addCadetModal').hidden = true; };
+if ($('acDone')) $('acDone').onclick = () => { $('addCadetModal').hidden = true; };
+if ($('acSave')) $('acSave').onclick = async () => {
+  const name = $('acName').value.trim();
+  if (!name) return toast('Please enter the cadet full name.', false);
+  const designation = $('acDesig').value.trim();
+  const gender = $('acGender').value.trim();
+  const course = $('acCourse').value.trim();
+  const newRow = normGradeRow({ nr: gradeRows.length + 1, name, designation, gender, course }, gradeRows.length);
+  gradeRows.push(newRow);
   renderGrades();
+
+  let assignedId = String(newRow.nr);
+  try {
+    const existing = people.find(p => p.name.trim().toLowerCase() === name.toLowerCase());
+    if (existing) {
+      assignedId = existing.id;
+    } else {
+      const res = await api('admin_add', { people: [{ name, platoon: designation }] });
+      if (res && res.added && res.added[0] && res.added[0].id) assignedId = res.added[0].id;
+      await loadPeople();
+    }
+    toast(`Added ${name} and generated QR code!`);
+  } catch (err) {
+    toast('Added to Grade Encoding (Roster sync: ' + (err.message || 'offline') + ')', false);
+  }
+  showGeneratedQrModal(assignedId, name, designation);
 };
 if ($('gSave')) $('gSave').onclick = async () => {
   try {
@@ -1329,13 +1468,21 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
 
     // Auto-sync designations/platoons into Designated Platoons & Roster view
     const byDesig = new Map();
+    const existingNames = new Set(people.map((p) => p.name.trim().toLowerCase()));
+    const toAddRoster = [];
     imported.forEach((c) => {
+      if (!c.name) return;
       const d = (c.designation || '').trim();
-      if (!d || !c.name) return;
-      if (!byDesig.has(d)) byDesig.set(d, []);
-      byDesig.get(d).push(c.name);
-      const pMatch = people.find((p) => p.name.trim().toLowerCase() === c.name.toLowerCase());
-      if (pMatch) pMatch.platoon = d;
+      if (d) {
+        if (!byDesig.has(d)) byDesig.set(d, []);
+        byDesig.get(d).push(c.name);
+        const pMatch = people.find((p) => p.name.trim().toLowerCase() === c.name.toLowerCase());
+        if (pMatch) pMatch.platoon = d;
+      }
+      if (!existingNames.has(c.name.toLowerCase())) {
+        existingNames.add(c.name.toLowerCase());
+        toAddRoster.push({ name: c.name, platoon: d });
+      }
     });
     if (byDesig.size) {
       byDesig.forEach((members, desig) => {
@@ -1347,7 +1494,58 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
       render();
       updatePlatoonFilter();
     }
-    toast(`Imported ${imported.length} cadets${byDesig.size ? ` and updated ${byDesig.size} platoon(s)` : ''}. Click "Save to Database" to store.`);
+
+    // Sync Excel attendance rows into Live Attendance table view
+    const attKeys = new Set(attRecords.map(r => (r.name || '').trim().toLowerCase() + '|' + normDateKey(r.date)));
+    imported.forEach((c) => {
+      if (!c.name) return;
+      const pMatch = people.find(p => p.name.trim().toLowerCase() === c.name.toLowerCase());
+      const cid = pMatch ? pMatch.id : String(c.nr || '');
+      c.attendance.forEach((present, k) => {
+        if (!present) return;
+        const dtStr = gradeDates[k] || DEFAULT_GRADE_DATES[k];
+        const key = c.name.trim().toLowerCase() + '|' + normDateKey(dtStr);
+        if (!attKeys.has(key)) {
+          attKeys.add(key);
+          const sc = Number(c.demerit[k]) || 5;
+          attRecords.push({
+            date: dtStr,
+            id: cid,
+            name: c.name,
+            platoon: c.designation || (pMatch && pMatch.platoon) || '',
+            timeIn: 'Excel Import',
+            status: sc === 3 ? 'Late' : 'Present',
+            timeOut: sc >= 5 ? 'Excel Import' : '',
+            score: sc
+          });
+        }
+      });
+    });
+    renderAttendance();
+
+    // Add missing cadets from Excel to Google Sheet Roster so QR codes & scanning work immediately
+    if (toAddRoster.length) {
+      for (let i = 0; i < toAddRoster.length; i += 200) {
+        await api('admin_add', { people: toAddRoster.slice(i, i + 200) }).catch(() => {});
+      }
+      await loadPeople().catch(() => {});
+    }
+
+    // Ensure 2nd Sem also gets the cadet names if 2nd Sem is currently empty
+    if (gradeSem === '1st') {
+      api('admin_get_grades', { semester: '2nd' }).then((d2) => {
+        if (d2 && (!d2.rows || !d2.rows.length)) {
+          const sem2Rows = imported.map(c => ({
+            nr: c.nr, name: c.name, designation: c.designation, gender: c.gender, course: c.course,
+            attendance: [false,false,false,false,false,false,false,false],
+            demerit: [1,1,1,1,1,1,1,1], midterm: '', endterm: ''
+          }));
+          return api('admin_save_grades', { semester: '2nd', ay: gradeAy, dates: DEFAULT_GRADE_DATES, sessionTypes: DEFAULT_SESSION_TYPES, rows: sem2Rows });
+        }
+      }).catch(() => {});
+    }
+
+    toast(`Imported ${imported.length} cadets${toAddRoster.length ? ` (+${toAddRoster.length} added to Roster)` : ''}${byDesig.size ? ` & updated ${byDesig.size} platoon(s)` : ''}. Click "Save to Database" to store.`);
   } catch (err) {
     toast('Excel import failed: ' + err.message, false);
   }
