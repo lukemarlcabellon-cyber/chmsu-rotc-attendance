@@ -172,6 +172,17 @@
     #btnShare { background:#0b3d1d; }
   }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+  @media (max-width:600px) {
+    .nav { padding:12px 14px; }
+    .nav-left { gap:10px; width:100%; }
+    .brand { gap:9px; flex:1; }
+    .brand img { width:40px; height:40px; border-width:2px; }
+    .brand .t small { font-size:.6rem; letter-spacing:.12em; }
+    .brand .t b { font-size:.98rem; }
+    .brand .t span { font-size:.72rem; }
+    .menu-btn { width:40px !important; height:40px !important; }
+    .shell { padding:14px 12px calc(40px + env(safe-area-inset-bottom)); }
+  }
 </style>
 </head>
 <body>
