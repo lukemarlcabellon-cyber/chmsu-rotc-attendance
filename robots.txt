@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /scanner/
+Disallow: /admin/
+Disallow: /apps-script/

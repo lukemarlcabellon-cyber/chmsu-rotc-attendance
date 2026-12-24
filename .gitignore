@@ -1,0 +1,20 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor / IDE
+.vscode/
+.idea/
+
+# Environment / secrets (never commit keys or tokens)
+.env
+.env.*
+*.key
+*.pem
+*secret*
+*credentials*
+
+# Logs & temporary files
+*.log
+*.tmp

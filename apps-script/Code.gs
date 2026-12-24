@@ -1,0 +1,600 @@
+/**
+ * QR Code Attendance System - Google Apps Script backend (Web App API)
+ *
+ * Sheets used (created by running setup() once):
+ *   Roster     : ID Number | Full Name | QR Preview (optional formula)
+ *   Attendance : ID Number | Full Name | Date | Time In | Status | Time Out | Score
+ *
+ * Endpoints:
+ *   GET  <web-app-url>   -> health check (JSON)
+ *   POST <web-app-url>   -> body: {"id":"2024-0001","key":"<optional scanner key>"}
+ *   POST <web-app-url>   -> body: {"id":"2024-0001","mode":"IN"|"OUT","key":"<session token>"}   (scanner; OUT only from TIMEOUT_FROM)
+ *   POST <web-app-url>   -> body: {"action":"public_search","q":"juan"}   (cadet QR page)
+ */
+
+// ===================== CONFIGURATION =====================
+const CONFIG = {
+  ATTENDANCE_SHEET: 'Attendance',
+  ROSTER_SHEET: 'Roster',
+  TIMEZONE: 'Asia/Manila',          // Use your local IANA time zone
+  LATE_AFTER: '08:00',              // HH:mm (24h). Time-In after this = "Late" (08:00 itself is still on time)
+  TIMEOUT_FROM: '11:00',            // HH:mm (24h). Time-Out is only accepted from this time onwards
+  TIMEOUT_LABEL: '11:00 AM',        // Same time, as shown in messages
+  SCORE_PERFECT: 5,                 // On time + good bearing (default when the cadet scans in)
+  SCORE_VIOLATION: 4,               // On time + bearing violation (chosen on the scanner AFTER the scan)
+  SCORE_LATE: 3,                    // Late: applied automatically, overrides bearing
+  REQUIRE_PASSWORD: true,           // true = scanner stays locked until SCAN_PASSWORD is set and typed on the scanner
+  PIN_MAX_FAILS: 10,                // Wrong password tries allowed per 15 minutes before the unlock screen is blocked
+  PIN_SESSION_SECONDS: 21600,       // How long a scanner stays unlocked (6 hours is the maximum Apps Script allows)
+  COOLDOWN_SECONDS: 60,             // Ignore re-scans of same ID within this window
+  REQUIRE_ROSTER: true,             // true = only IDs listed in Roster are accepted
+  MAX_SCAN_ROWS: 3000               // How many recent rows to search for today's entry
+};
+
+const HEADERS = ['ID Number', 'Full Name', 'Date', 'Time In', 'Status', 'Time Out', 'Score'];
+
+// ===================== ONE-TIME SETUP =====================
+/** Run this ONCE from the Apps Script editor (Run > setup). */
+function setup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  // --- Attendance sheet ---
+  let att = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET) || ss.insertSheet(CONFIG.ATTENDANCE_SHEET);
+  att.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
+     .setFontWeight('bold').setBackground('#1a73e8').setFontColor('#ffffff');
+  att.setFrozenRows(1);
+  // Plain-text columns keep leading zeros in IDs and prevent Sheets from auto-converting dates/times
+  att.getRange('A:F').setNumberFormat('@');
+  att.setColumnWidths(1, 7, 130);
+  att.setColumnWidth(2, 220);
+
+  // --- Roster sheet ---
+  let ros = ss.getSheetByName(CONFIG.ROSTER_SHEET) || ss.insertSheet(CONFIG.ROSTER_SHEET);
+  if (ros.getLastRow() === 0) {
+    ros.getRange(1, 1, 1, 3).setValues([['ID Number', 'Full Name', 'QR Preview (optional)']])
+       .setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
+    ros.getRange('A:B').setNumberFormat('@');
+    ros.getRange(2, 1, 2, 2).setValues([['2024-0001', 'Juan Dela Cruz'], ['2024-0002', 'Maria Santos']]);
+    ros.setFrozenRows(1);
+    ros.setColumnWidths(1, 2, 180);
+  }
+  SpreadsheetApp.getUi && SpreadsheetApp.getActive().toast('Setup complete. Now deploy as a Web App.');
+}
+
+// ===================== WEB APP ENDPOINTS =====================
+function doGet(e) {
+  return json_({
+    ok: true,
+    service: 'QR Attendance API',
+    serverTime: Utilities.formatDate(new Date(), CONFIG.TIMEZONE, "yyyy-MM-dd HH:mm:ss")
+  });
+}
+
+function doPost(e) {
+  try {
+    const body = parseBody_(e);
+
+    // Public cadet search (no admin key needed; returns only matching names and IDs).
+    if (body.action === 'public_search') return json_(publicSearch_(body.q));
+
+    // Score set from the scanner AFTER a cadet has scanned in (needs the scanner key if one is set).
+    if (body.action === 'set_score') return json_(setScore_(body));
+
+    // Scanner unlock: {action:'scanner_login', pin:'123456'} -> {token}. Scans and scores then send that token as "key".
+    if (body.action === 'scanner_login') return json_(scannerLogin_(body.pin));
+
+    // Admin actions (add/delete people, sync) are handled separately and protected by ADMIN_KEY.
+    if (body.action && body.action !== 'scan') return json_(handleAdmin_(body));
+
+    if (!isAuthorized_(body.key)) {
+      return json_({ success: false, code: 'UNAUTHORIZED', message: 'Scanner locked. Enter the password again.' });
+    }
+
+    // The scanned text is a cadet NAME (new cards) or a roster ID (older cards).
+    const who = resolveScan_(body.id);
+    if (!who.id) return json_({ success: false, code: who.code, message: who.message });
+
+    return json_(recordScan_(who.id, body.mode));
+  } catch (err) {
+    return json_({ success: false, code: 'SERVER_ERROR', message: String(err && err.message || err) });
+  }
+}
+
+// ===================== CORE LOGIC =====================
+function recordScan_(id, mode) {
+  mode = String(mode || 'IN').toUpperCase() === 'OUT' ? 'OUT' : 'IN';
+  const lock = LockService.getScriptLock();   // Prevents two simultaneous scans from clobbering each other
+  lock.waitLock(10000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
+    if (!sheet) throw new Error('Attendance sheet not found. Run setup() first.');
+
+    // 1) Look up the person
+    const name = lookupName_(ss, id);
+    if (!name) {
+      if (CONFIG.REQUIRE_ROSTER) {
+        return { success: false, code: 'NOT_REGISTERED', id: id, message: 'ID ' + id + ' is not registered.' };
+      }
+    }
+    const fullName = name || id;
+
+    // 2) Cooldown (stops an accidental double-scan from instantly timing the person out)
+    const cache = CacheService.getScriptCache();
+    const cacheKey = 'last_' + mode + '_' + id;
+    if (cache.get(cacheKey)) {
+      return { success: false, code: 'DUPLICATE', id: id, name: fullName,
+               message: 'Already scanned a moment ago, ' + fullName + '.' };
+    }
+
+    const now = new Date();
+    const today = Utilities.formatDate(now, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const timeSheet = Utilities.formatDate(now, CONFIG.TIMEZONE, 'hh:mm:ss a');
+    const timeShort = Utilities.formatDate(now, CONFIG.TIMEZONE, 'hh:mm a');
+    const hhmm = Utilities.formatDate(now, CONFIG.TIMEZONE, 'HH:mm');
+
+    // 3) Find today's row for this ID (scan from the bottom, newest first)
+    const found = findTodayRow_(sheet, id, today);
+
+    // 3b) TIME OUT mode: only from CONFIG.TIMEOUT_FROM onwards, and only after a Time-In
+    if (mode === 'OUT') {
+      if (hhmm < CONFIG.TIMEOUT_FROM) {
+        return { success: false, code: 'TOO_EARLY', id: id, name: fullName,
+                 message: 'Time-Out starts at ' + CONFIG.TIMEOUT_LABEL + ', ' + fullName + '.' };
+      }
+      if (!found) {
+        return { success: false, code: 'NO_TIME_IN', id: id, name: fullName,
+                 message: fullName + ', you have no Time-In today.' };
+      }
+      if (found.timeOut) {
+        return { success: false, code: 'ALREADY_TIMED_OUT', id: id, name: fullName, date: today,
+                 timeIn: found.timeIn, timeOut: found.timeOut,
+                 message: fullName + ', your Time-Out is already recorded.' };
+      }
+      sheet.getRange(found.row, 6).setNumberFormat('@').setValue(timeSheet);   // column F = Time Out
+      cache.put(cacheKey, '1', CONFIG.COOLDOWN_SECONDS);
+      return {
+        success: true, code: 'OK', action: 'TIME_OUT',
+        id: id, name: fullName, date: today, time: timeShort, status: found.status, timeIn: found.timeIn,
+        message: 'Goodbye ' + fullName + '! Time-Out recorded at ' + timeShort
+      };
+    }
+
+    // 4a) No entry today -> TIME IN
+    if (!found) {
+      const status = hhmm > CONFIG.LATE_AFTER ? 'Late' : 'Present';
+      // Score: Late is always 3; on time starts at 5 and staff can lower it to 4 after the scan (setScore_)
+      const score = status === 'Late' ? CONFIG.SCORE_LATE : CONFIG.SCORE_PERFECT;
+      sheet.appendRow([id, fullName, today, timeSheet, status, '', score]);   // F = Time Out (empty), G = Score
+      cache.put(cacheKey, '1', CONFIG.COOLDOWN_SECONDS);
+      return {
+        success: true, code: 'OK', action: 'TIME_IN',
+        id: id, name: fullName, date: today, time: timeShort, status: status, score: score,
+        message: 'Welcome ' + fullName + '! Time-In recorded at ' + timeShort
+      };
+    }
+
+    // 4b) Already recorded today. The scanner can still change the score afterwards (see setScore_).
+    return {
+      success: false, code: 'ALREADY_COMPLETE', action: 'NONE',
+      id: id, name: fullName, date: today, timeIn: found.timeIn, status: found.status, score: found.score,
+      message: fullName + ', your attendance is already recorded today.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Returns {row, timeIn, status, timeOut} for today's entry of this ID, or null. */
+function findTodayRow_(sheet, id, today) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return null;
+  const numRows = Math.min(lastRow - 1, CONFIG.MAX_SCAN_ROWS);
+  const startRow = lastRow - numRows + 1;
+  const values = sheet.getRange(startRow, 1, numRows, 7).getDisplayValues();
+  for (let i = values.length - 1; i >= 0; i--) {
+    const r = values[i];
+    if (String(r[0]).trim().toLowerCase() === id.toLowerCase() && String(r[2]).trim() === today) {
+      return { row: startRow + i, timeIn: r[3], status: r[4], timeOut: String(r[5] || '').trim(), score: String(r[6] || '').trim() };
+    }
+  }
+  return null;
+}
+
+function lookupName_(ss, id) {
+  const ros = ss.getSheetByName(CONFIG.ROSTER_SHEET);
+  if (!ros || ros.getLastRow() < 2) return null;
+  const rows = ros.getRange(2, 1, ros.getLastRow() - 1, 2).getDisplayValues();
+  const target = id.toLowerCase();
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][0]).trim().toLowerCase() === target) return String(rows[i][1]).trim();
+  }
+  return null;
+}
+
+// ===================== HELPERS =====================
+function parseBody_(e) {
+  if (e && e.postData && e.postData.contents) {
+    try { return JSON.parse(e.postData.contents); } catch (_) { /* fall through to form params */ }
+  }
+  return (e && e.parameter) || {};
+}
+
+/** Normalizes text for matching: Unicode NFC, single spaces, lower case. */
+function norm_(s) { return String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+/**
+ * Turns scanned QR text into a roster person. Accepts the cadet's full NAME (current cards)
+ * or the roster ID (older cards). Returns {id, name} or {code, message}.
+ * Attendance rows still store the roster ID, so your records stay keyed by ID.
+ */
+function resolveScan_(raw) {
+  const text = String(raw || '').split('|')[0].replace(/\s+/g, ' ').trim();
+  if (!text || text.length > 80) return { code: 'INVALID_QR', message: 'Unrecognized QR code.' };
+  const ros = rosterSheet_();
+  const last = lastDataRow_(ros);
+  const rows = last >= 2 ? ros.getRange(2, 1, last - 1, 2).getDisplayValues() : [];
+  const t = norm_(text);
+  const pick = function (r) { return { id: String(r[0]).trim(), name: String(r[1]).trim() }; };
+
+  const byId = rows.filter(function (r) { return String(r[0]).trim() && norm_(r[0]) === t; });
+  if (byId.length) return pick(byId[0]);
+
+  const byName = rows.filter(function (r) { return String(r[0]).trim() && norm_(r[1]) === t; });
+  if (byName.length === 1) return pick(byName[0]);
+  if (byName.length > 1) return { code: 'AMBIGUOUS', message: 'More than one cadet is named ' + text + '. See your officer.' };
+
+  const asId = sanitizeId_(text);
+  if (!CONFIG.REQUIRE_ROSTER && asId) return { id: asId, name: '' };
+  return { code: 'NOT_REGISTERED', message: text + ' is not registered.' };
+}
+
+/** Accepts "2024-0001" or "2024-0001|Juan Dela Cruz". Only safe characters allowed (blocks formula injection). */
+function sanitizeId_(raw) {
+  if (!raw) return '';
+  const id = String(raw).split('|')[0].trim();
+  return /^[A-Za-z0-9._\-]{1,40}$/.test(id) ? id : '';
+}
+
+/**
+ * Scanner password: add a Script Property named SCAN_PASSWORD (Project Settings > Script properties).
+ * Staff type it once on the scanner; the server answers with a session token that lasts up to 6 hours.
+ * The password is never written in the web pages, so a leaked link alone cannot record attendance.
+ * If no password is set the scanner stays LOCKED (set CONFIG.REQUIRE_PASSWORD to false to allow an open scanner).
+ */
+function scanPassword_() {
+  const p = PropertiesService.getScriptProperties();
+  return String(p.getProperty('SCAN_PASSWORD') || p.getProperty('SCAN_PIN') || '').trim();   // SCAN_PIN = the old name, still accepted
+}
+
+function isAuthorized_(token) {
+  if (!scanPassword_()) return !CONFIG.REQUIRE_PASSWORD;
+  return !!token && !!CacheService.getScriptCache().get('scan_tok_' + token);
+}
+
+function scannerLogin_(pin) {
+  const expected = scanPassword_();
+  if (!expected) {
+    if (CONFIG.REQUIRE_PASSWORD) {
+      return { success: false, code: 'NOT_CONFIGURED', message: 'Scanner password is not set. Add SCAN_PASSWORD in Script Properties.' };
+    }
+    return { success: true, code: 'OK', token: '', open: true };
+  }
+  pin = String(pin || '').trim();
+  if (!pin) return { success: false, code: 'PIN_REQUIRED', message: 'Enter the password.' };   // not counted as a wrong guess
+  const cache = CacheService.getScriptCache();
+  const fails = parseInt(cache.get('scan_fails') || '0', 10);
+  if (fails >= CONFIG.PIN_MAX_FAILS) {
+    return { success: false, code: 'LOCKED', message: 'Too many wrong passwords. Try again in 15 minutes.' };
+  }
+  if (pin !== expected) {
+    cache.put('scan_fails', String(fails + 1), 900);   // blocks password guessing for 15 minutes
+    return { success: false, code: 'UNAUTHORIZED', message: 'Wrong password.' };
+  }
+  const token = Utilities.getUuid();
+  cache.put('scan_tok_' + token, '1', CONFIG.PIN_SESSION_SECONDS);
+  return { success: true, code: 'OK', token: token };
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ===================== SCORE (set on the scanner AFTER the scan) =====================
+/** body: {action:'set_score', id, score: 5|4, key}. Only works for a cadet who already scanned in today; Late stays 3. */
+function setScore_(body) {
+  if (!isAuthorized_(body.key)) return { success: false, code: 'UNAUTHORIZED', message: 'Scanner locked. Enter the password again.' };
+  const score = Number(body.score);
+  if (score !== CONFIG.SCORE_PERFECT && score !== CONFIG.SCORE_VIOLATION) {
+    return { success: false, code: 'BAD_SCORE', message: 'Score must be ' + CONFIG.SCORE_PERFECT + ' or ' + CONFIG.SCORE_VIOLATION + '.' };
+  }
+  const id = sanitizeId_(body.id);
+  if (!id) return { success: false, code: 'INVALID_QR', message: 'Unrecognized cadet.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
+    const today = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const found = findTodayRow_(sheet, id, today);
+    const name = lookupName_(ss, id) || id;
+    if (!found) return { success: false, code: 'NO_TIME_IN', id: id, name: name, message: 'Scan the QR first. ' + name + ' has no Time-In today.' };
+    if (/late/i.test(found.status)) return { success: false, code: 'LATE_LOCKED', id: id, name: name, message: 'Late arrivals are always scored ' + CONFIG.SCORE_LATE + '.' };
+    sheet.getRange(found.row, 7).setValue(score);   // column G = Score
+    return { success: true, code: 'OK', action: 'SCORE_SET', id: id, name: name, score: score };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ===================== PUBLIC CADET SEARCH =====================
+/** Used by the cadet QR page. Returns at most 8 matches and never the full roster. */
+function publicSearch_(q) {
+  q = String(q || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (q.length < 3) return { success: false, code: 'SHORT', message: 'Type at least 3 letters.' };
+  const words = q.split(' ');
+  const ros = rosterSheet_();
+  const last = lastDataRow_(ros);
+  const people = [];
+  if (last >= 2) {
+    const rows = ros.getRange(2, 1, last - 1, 2).getDisplayValues();
+    for (let i = 0; i < rows.length && people.length < 8; i++) {
+      const id = String(rows[i][0]).trim(), name = String(rows[i][1]).trim();
+      if (!id || !name) continue;
+      const lower = name.toLowerCase();
+      if (words.every(function (w) { return lower.indexOf(w) !== -1; })) people.push({ id: id, name: name });
+    }
+  }
+  return { success: true, code: 'OK', people: people };
+}
+
+// ===================== ADMIN API (manage the Roster) =====================
+// Used by admin.html. Protected by the ADMIN_KEY Script Property (Project Settings > Script properties).
+// Every call is a POST: {"action":"admin_list|admin_add|admin_delete|admin_sync", "adminKey":"...", ...}
+const ADMIN = { QR_PX: 180, ROW_HEIGHT: 190, COL_WIDTH: 190, MAX_BATCH: 200, MAX_FAILS: 10 };
+const ID_RE = /^[A-Za-z0-9._\-]{1,40}$/;
+
+function handleAdmin_(body) {
+  const cache = CacheService.getScriptCache();
+  const fails = parseInt(cache.get('admin_fails') || '0', 10);
+  if (fails >= ADMIN.MAX_FAILS) {
+    return { success: false, code: 'LOCKED', message: 'Too many wrong keys. Try again in 15 minutes.' };
+  }
+  const expected = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
+  if (!expected) {
+    return { success: false, code: 'ADMIN_DISABLED', message: 'Admin is off. Add a Script Property named ADMIN_KEY first.' };
+  }
+  if (String(body.adminKey || '') !== expected) {
+    cache.put('admin_fails', String(fails + 1), 900);   // lock out brute-force guessing for 15 min
+    return { success: false, code: 'UNAUTHORIZED', message: 'Wrong admin key.' };
+  }
+  cache.remove('admin_fails');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    switch (body.action) {
+      case 'admin_list':   return adminList_();
+      case 'admin_add':    return adminAdd_(body);
+      case 'admin_delete': return adminDelete_(body);
+      case 'admin_sync':   return adminSync_();
+      default: return { success: false, code: 'BAD_ACTION', message: 'Unknown action: ' + body.action };
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminList_() {
+  const ros = rosterSheet_();
+  const last = lastDataRow_(ros);
+  const people = [];
+  if (last >= 2) {
+    ros.getRange(2, 1, last - 1, 2).getDisplayValues().forEach(function (r, i) {
+      if (String(r[0]).trim() || String(r[1]).trim()) {
+        people.push({ id: String(r[0]).trim(), name: String(r[1]).trim(), row: i + 2 });
+      }
+    });
+  }
+  return { success: true, code: 'OK', people: people };
+}
+
+/** body.people = [{name:"Ana Cruz"}, {id:"2026-0100", name:"Ben Lee"}]. Blank id = auto-generate (YYYY-0001...). */
+function adminAdd_(body) {
+  const list = body.people;
+  if (!Array.isArray(list) || !list.length) {
+    return { success: false, code: 'NO_DATA', message: 'Nothing to add.' };
+  }
+  if (list.length > ADMIN.MAX_BATCH) {
+    return { success: false, code: 'TOO_MANY', message: 'Add at most ' + ADMIN.MAX_BATCH + ' people at a time.' };
+  }
+  const ros = rosterSheet_();
+  const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
+  let seq = rosterMaxSeq_(ros, year);
+  const existing = rosterIdSet_(ros);
+  let row = lastDataRow_(ros) + 1;
+  const added = [], skipped = [];
+
+  list.forEach(function (p) {
+    const name = cleanName_(p && p.name);
+    if (!name) { skipped.push({ name: String((p && p.name) || ''), reason: 'Empty name' }); return; }
+    let id = String((p && p.id) || '').trim();
+    if (id) {
+      if (!ID_RE.test(id)) { skipped.push({ name: name, reason: 'Invalid ID "' + id + '" (use letters, numbers, - _ .)' }); return; }
+      if (existing.has(id.toLowerCase())) { skipped.push({ name: name, reason: 'ID ' + id + ' already exists' }); return; }
+    } else {
+      do { seq++; id = year + '-' + pad4_(seq); } while (existing.has(id.toLowerCase()));
+    }
+    writeRosterRow_(ros, row, id, name);
+    existing.add(id.toLowerCase());
+    added.push({ id: id, name: name, row: row });
+    row++;
+  });
+
+  if (added.length) ros.setColumnWidth(3, ADMIN.COL_WIDTH);
+  return { success: true, code: 'OK', added: added, skipped: skipped };
+}
+
+/** body.id = ID to remove from Roster. body.deleteHistory = true also removes its rows from Attendance. */
+function adminDelete_(body) {
+  const id = String(body.id || '').trim();
+  if (!id) return { success: false, code: 'NO_ID', message: 'No ID given.' };
+  const ros = rosterSheet_();
+  const last = lastDataRow_(ros);
+  let rowNum = 0, name = '';
+  if (last >= 2) {
+    const vals = ros.getRange(2, 1, last - 1, 2).getDisplayValues();
+    for (let i = 0; i < vals.length; i++) {
+      if (String(vals[i][0]).trim().toLowerCase() === id.toLowerCase()) { rowNum = i + 2; name = String(vals[i][1]).trim(); break; }
+    }
+  }
+  if (!rowNum) return { success: false, code: 'NOT_FOUND', message: 'ID ' + id + ' is not in the Roster.' };
+  ros.deleteRow(rowNum);   // QR formulas in the rows below re-point automatically
+
+  let historyDeleted = 0;
+  if (body.deleteHistory) {
+    const att = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONFIG.ATTENDANCE_SHEET);
+    if (att && att.getLastRow() >= 2) {
+      const ids = att.getRange(2, 1, att.getLastRow() - 1, 1).getDisplayValues();
+      for (let i = ids.length - 1; i >= 0; i--) {          // bottom-up so row numbers stay valid
+        if (String(ids[i][0]).trim().toLowerCase() === id.toLowerCase()) { att.deleteRow(i + 2); historyDeleted++; }
+      }
+    }
+  }
+  return { success: true, code: 'OK', deleted: { id: id, name: name }, historyDeleted: historyDeleted };
+}
+
+/** Fills a missing ID for every named row, and (re)writes the QR formula + sizing for every row with an ID. */
+function adminSync_() {
+  const ros = rosterSheet_();
+  const last = lastDataRow_(ros);
+  if (last < 2) return { success: true, code: 'OK', filledIds: 0, qrRows: 0, message: 'Roster is empty.' };
+  const n = last - 1;
+  const vals = ros.getRange(2, 1, n, 2).getDisplayValues();
+  const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
+  let seq = rosterMaxSeq_(ros, year);
+  const existing = rosterIdSet_(ros);
+  let filled = 0, qr = 0;
+  const ids = [], forms = [];
+
+  vals.forEach(function (r, i) {
+    let id = String(r[0]).trim();
+    const name = cleanName_(r[1]);
+    if (!id && name) {
+      do { seq++; id = year + '-' + pad4_(seq); } while (existing.has(id.toLowerCase()));
+      existing.add(id.toLowerCase());
+      filled++;
+    }
+    ids.push([id]);
+    if (id) { forms.push([qrFormula_(i + 2)]); qr++; } else { forms.push(['']); }
+  });
+
+  ros.getRange(2, 1, n, 1).setNumberFormat('@').setValues(ids);
+  ros.getRange(2, 3, n, 1).setFormulas(forms);
+  ros.setRowHeights(2, n, ADMIN.ROW_HEIGHT);
+  ros.setColumnWidth(3, ADMIN.COL_WIDTH);
+  return { success: true, code: 'OK', filledIds: filled, qrRows: qr };
+}
+
+/**
+ * Bonus: type a Full Name straight into the Roster tab and the ID + QR code fill themselves.
+ * "onEdit" is a simple trigger - it works automatically, no setup needed.
+ */
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    const sh = e.range.getSheet();
+    if (sh.getName() !== CONFIG.ROSTER_SHEET) return;
+    const first = Math.max(e.range.getRow(), 2);
+    const last = Math.min(e.range.getRow() + e.range.getNumRows() - 1, first + ADMIN.MAX_BATCH);
+    if (last < first) return;
+    const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
+    let seq = rosterMaxSeq_(sh, year);
+    const existing = rosterIdSet_(sh);
+    for (let r = first; r <= last; r++) {
+      const v = sh.getRange(r, 1, 1, 2).getDisplayValues()[0];
+      let id = String(v[0]).trim();
+      const name = cleanName_(v[1]);
+      if (!id && !name) continue;
+      if (!id) {
+        do { seq++; id = year + '-' + pad4_(seq); } while (existing.has(id.toLowerCase()));
+        existing.add(id.toLowerCase());
+        sh.getRange(r, 1).setNumberFormat('@').setValue(id);
+      }
+      if (!sh.getRange(r, 3).getFormula()) {
+        sh.getRange(r, 3).setFormula(qrFormula_(r));
+        sh.setRowHeight(r, ADMIN.ROW_HEIGHT);
+      }
+    }
+  } catch (err) { /* never block the user's edit */ }
+}
+
+// ---- admin helpers ----
+function rosterSheet_() {
+  const ros = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONFIG.ROSTER_SHEET);
+  if (!ros) throw new Error('Roster sheet not found. Run setup() first.');
+  return ros;
+}
+
+/** Last row that has an ID or a name (ignores stray QR formulas dragged further down). */
+function lastDataRow_(ros) {
+  const last = ros.getLastRow();
+  if (last < 2) return 1;
+  const vals = ros.getRange(2, 1, last - 1, 2).getDisplayValues();
+  for (let i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][0]).trim() || String(vals[i][1]).trim()) return i + 2;
+  }
+  return 1;
+}
+
+function rosterIdSet_(ros) {
+  const set = new Set();
+  const last = lastDataRow_(ros);
+  if (last >= 2) {
+    ros.getRange(2, 1, last - 1, 1).getDisplayValues().forEach(function (r) {
+      const id = String(r[0]).trim().toLowerCase();
+      if (id) set.add(id);
+    });
+  }
+  return set;
+}
+
+/** Highest N among existing IDs shaped like "<year>-N". New IDs continue from here. */
+function rosterMaxSeq_(ros, year) {
+  const re = new RegExp('^' + year + '-(\\d+)$');
+  let max = 0;
+  const last = lastDataRow_(ros);
+  if (last >= 2) {
+    ros.getRange(2, 1, last - 1, 1).getDisplayValues().forEach(function (r) {
+      const m = re.exec(String(r[0]).trim());
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    });
+  }
+  return max;
+}
+
+function writeRosterRow_(ros, row, id, name) {
+  ros.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([[id, name]]);
+  ros.getRange(row, 3).setFormula(qrFormula_(row));
+  ros.setRowHeight(row, ADMIN.ROW_HEIGHT);
+}
+
+/** QR image in column C that always follows the cadet NAME in column B of the same row. */
+function qrFormula_(row) {
+  return '=IMAGE("https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=10&data="&ENCODEURL(B' + row + '),4,' + ADMIN.QR_PX + ',' + ADMIN.QR_PX + ')';
+}
+
+/** Single line, max 80 chars, and no leading = + - @ (blocks spreadsheet formula injection). */
+function cleanName_(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^[=+\-@]+/, '').trim().slice(0, 80);
+}
+
+function pad4_(n) { return ('0000' + n).slice(-4); }
+
+/** Handy for testing inside the editor: run once to record a Time In, then testTimeOut() after 11:00 to record a Time Out. */
+function testScan() {
+  Logger.log(JSON.stringify(recordScan_('2024-0001', 'IN'), null, 2));
+}
+function testTimeOut() {
+  Logger.log(JSON.stringify(recordScan_('2024-0001', 'OUT'), null, 2));
+}
