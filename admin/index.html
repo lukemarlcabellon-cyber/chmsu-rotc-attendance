@@ -326,6 +326,12 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
           </div>
           <div class="row" style="margin-top:0">
             <h2 class="grow" style="margin:0">Cadet Roster <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
+            <select id="rPlatoon" aria-label="Filter roster by platoon"><option value="">All Platoons</option></select>
+            <select id="rSort" aria-label="Sort roster">
+              <option value="id">Sort: ID</option>
+              <option value="platoon">Sort: Platoon (A-Z)</option>
+              <option value="name">Sort: Name (A-Z)</option>
+            </select>
             <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
           </div>
           <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="delHistory"> When deleting, also remove attendance records</label>
@@ -573,8 +579,17 @@ function updatePlatoonFilter() {
   const f = $('fPlatoon'), cur = f.value;
   const set = new Set(PLATOONS.filter(Boolean));
   people.forEach((p) => { if (p.platoon) set.add(p.platoon); });
-  f.innerHTML = '<option value="">All Platoons</option>' + Array.from(set).sort().map((pl) => '<option value="' + esc(pl) + '">' + esc(pl) + '</option>').join('');
+  gradeRows.forEach((g) => { if (g.designation) set.add(g.designation.trim()); });
+  sitePlatoons.forEach((pl) => { if (pl.name) set.add(pl.name.trim()); });
+  const optsHtml = Array.from(set).filter(Boolean).sort().map((pl) => '<option value="' + esc(pl) + '">' + esc(pl) + '</option>').join('');
+  f.innerHTML = '<option value="">All Platoons</option>' + optsHtml;
   f.value = cur;
+  const rf = $('rPlatoon');
+  if (rf) {
+    const rcur = rf.value;
+    rf.innerHTML = '<option value="">All Platoons</option><option value="__NONE__">Unassigned (--)</option>' + optsHtml;
+    rf.value = rcur;
+  }
 }
 async function loadPeople() {
   const d = await api('admin_list');
@@ -695,7 +710,20 @@ function syncPlatoonsFromGrades() {
 }
 function render() {
   const q = $('search').value.trim().toLowerCase();
-  rows = people.filter((p) => p.id && (!q || p._k.includes(q)));
+  const rPl = $('rPlatoon') ? $('rPlatoon').value : '';
+  const rSort = $('rSort') ? $('rSort').value : 'id';
+  rows = people.filter((p) => {
+    if (!p.id) return false;
+    if (q && !p._k.includes(q)) return false;
+    if (rPl === '__NONE__' && p.platoon) return false;
+    if (rPl && rPl !== '__NONE__' && p.platoon !== rPl) return false;
+    return true;
+  });
+  if (rSort === 'platoon') {
+    rows = rows.slice().sort((a, b) => (a.platoon || 'zzz').localeCompare(b.platoon || 'zzz') || a.name.localeCompare(b.name));
+  } else if (rSort === 'name') {
+    rows = rows.slice().sort((a, b) => a.name.localeCompare(b.name));
+  }
   const part = rows.slice(0, shown);
   $('count').textContent = '(' + rows.length + (rows.length !== people.length ? ' of ' + people.length : '') + ')';
   $('empty').hidden = rows.length > 0; $('more').hidden = rows.length <= shown;
@@ -722,6 +750,8 @@ function bar() {
   $('pickAll').checked = rows.length > 0 && rows.every((p) => sel.has(p.id));
 }
 $('search').addEventListener('input', debounce(() => { shown = PAGE; render(); }, 150));
+if ($('rPlatoon')) $('rPlatoon').onchange = () => { shown = PAGE; render(); };
+if ($('rSort')) $('rSort').onchange = () => { shown = PAGE; render(); };
 $('more').onclick = () => { shown += PAGE; render(); };
 $('pickAll').onchange = (e) => { rows.forEach((p) => (e.target.checked ? sel.add(p.id) : sel.delete(p.id))); render(); };
 $('tbody').addEventListener('change', (e) => {
