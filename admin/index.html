@@ -486,7 +486,9 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 let accessToken = '', people = [], byId = new Map(), rows = [], sel = new Set(), shown = PAGE, working = false, toastT, flashT;
 let attRecords = [], attFiltered = [], todayDate = '', supaOk = false, editingRec = null;
 let sitePlatoons = [], siteOrg = [], siteActivities = [];
-let gradeSem = '1st', gradeAy = '2026-2027', gradeDates = [], gradeSessionTypes = [], gradeRows = [], gradeFiltered = [];
+const SEM1_CUTOFF_KEY = '2026-12-12';
+let gradeSem = new Date() > new Date('2026-12-12T23:59:59') ? '2nd' : '1st';
+let gradeAy = '2026-2027', gradeDates = [], gradeSessionTypes = [], gradeRows = [], gradeFiltered = [];
 const PLATOONS = ['', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'HQ'];
 
 // ---------- Feedback: toast + page flash, same colour language as the scanner ----------
@@ -1176,7 +1178,7 @@ function formatExcelDate(val) {
 }
 
 function normGradeRow(r, idx) {
-  const n = Math.max(1, gradeDates.length || 8);
+  const n = Math.max(1, datesUsed.length || 8);
   const att = Array.isArray(r.attendance) ? r.attendance.slice(0, n) : [];
   while (att.length < n) att.push(false);
   const dem = Array.isArray(r.demerit) ? r.demerit.slice(0, n) : [];
@@ -1210,11 +1212,11 @@ function renderGradeDates() {
   const grid = $('gDatesGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  const n = Math.max(1, gradeDates.length || 8);
+  const n = Math.max(1, datesUsed.length || 8);
   for (let i = 0; i < n; i++) {
     const box = document.createElement('div');
     box.className = 'ge-date-box';
-    const d = gradeDates[i] || DEFAULT_GRADE_DATES[i] || `Session ${i + 1}`;
+    const d = gradeDates[i] != null ? gradeDates[i] : '';
     const st = gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out';
     box.innerHTML = `<label>Session ${i + 1} Date &amp; Type</label>
       <input type="text" class="ge-inp" data-gdi="${i}" value="${esc(d)}" style="width:100%;margin-bottom:4px" placeholder="M/D/YY">
@@ -1233,7 +1235,7 @@ function renderGradeDates() {
 function renderGrades() {
   const thead = $('gThead'), tbody = $('gTbody');
   if (!thead || !tbody) return;
-  const n = Math.max(1, gradeDates.length || 8);
+  const n = Math.max(1, datesUsed.length || 8);
   const q = ($('gSearch')?.value || '').trim().toLowerCase();
   gradeFiltered = gradeRows.map((r, i) => ({ r, i })).filter(({ r }) => {
     if (!q) return true;
@@ -1242,7 +1244,7 @@ function renderGrades() {
   $('gCountLabel').textContent = `${gradeFiltered.length} of ${gradeRows.length} cadets (${gradeSem === '2nd' ? '2nd Sem' : '1st Sem'} · ${n} sessions)`;
 
   const thLbl = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}><input type="text" class="ge-th-inp" data-thlbl="${key}" value="${esc(gradeColLabels[key] || DEFAULT_COL_LABELS[key])}"></th>`;
-  const dHeaders = gradeDates.map((d, i) => `<th><input type="text" class="ge-th-inp" data-thdi="${i}" value="${esc(d || DEFAULT_GRADE_DATES[i] || `S${i + 1}`)}" title="Click to edit training date"></th>`).join('');
+  const dHeaders = gradeDates.map((d, i) => `<th><input type="text" class="ge-th-inp" data-thdi="${i}" value="${esc(d || '')}" placeholder="Date ${i + 1}" title="Click to edit training date"></th>`).join('');
   thead.innerHTML = `<tr>
     ${thLbl('nr')}${thLbl('name', 'ge-sticky')}${thLbl('designation')}${thLbl('gender')}${thLbl('course')}
     ${dHeaders}
@@ -1350,13 +1352,37 @@ function normDateKey(s) {
   const str = String(s || '').trim();
   if (!str) return '';
   let m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${+m[1]}-${+m[2]}-${+m[3]}`;
+  if (m) return `${m[1]}-${String(+m[2]).padStart(2, '0')}-${String(+m[3]).padStart(2, '0')}`;
   m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
   if (m) {
     const yr = m[3].length === 2 ? 2000 + +m[3] : +m[3];
-    return `${yr}-${+m[1]}-${+m[2]}`;
+    return `${yr}-${String(+m[1]).padStart(2, '0')}-${String(+m[2]).padStart(2, '0')}`;
   }
   return str.toLowerCase();
+}
+
+function toShortDate(s) {
+  const k = normDateKey(s);
+  const m = k.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${+m[2]}/${+m[3]}/${m[1].slice(-2)}`;
+  return String(s || '').trim();
+}
+
+function isDateInSem(dateStr, sem) {
+  const k = normDateKey(dateStr);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return true;
+  return sem === '2nd' ? k > SEM1_CUTOFF_KEY : k <= SEM1_CUTOFF_KEY;
+}
+
+function getScannedDatesForSem(sem) {
+  const byKey = new Map();
+  attRecords.forEach((rec) => {
+    if (!rec.date || rec.timeIn === 'Excel Import') return;
+    if (!isDateInSem(rec.date, sem)) return;
+    const k = normDateKey(rec.date);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(k) && !byKey.has(k)) byKey.set(k, toShortDate(k));
+  });
+  return Array.from(byKey.entries()).sort((a, b) => a[0].localeCompare(b[0])).map((e) => e[1]);
 }
 
 function syncQrToGrades(silent) {
@@ -1364,6 +1390,19 @@ function syncQrToGrades(silent) {
     if (!silent) toast('No Live Attendance scans or cadet grade rows to sync.', false);
     return 0;
   }
+  const semRecs = attRecords.filter((rec) => isDateInSem(rec.date, gradeSem));
+  // Auto-fill blank date slots with actual scanned dates for this semester
+  const scannedDates = getScannedDatesForSem(gradeSem);
+  let datesChanged = false;
+  scannedDates.forEach((sd) => {
+    const sk = normDateKey(sd);
+    if (!gradeDates.some((gd) => normDateKey(gd) === sk)) {
+      const emptyIdx = gradeDates.findIndex((gd) => !String(gd || '').trim());
+      if (emptyIdx >= 0) { gradeDates[emptyIdx] = sd; datesChanged = true; }
+    }
+  });
+  if (datesChanged) renderGradeDates();
+
   const dateMap = new Map();
   gradeDates.forEach((d, k) => {
     const key = normDateKey(d);
@@ -1374,7 +1413,7 @@ function syncQrToGrades(silent) {
     if (r.name) rowByName.set(r.name.trim().toLowerCase(), r);
   });
   let updated = 0;
-  attRecords.forEach((rec) => {
+  semRecs.forEach((rec) => {
     const k = dateMap.get(normDateKey(rec.date));
     const gr = rec.name ? rowByName.get(rec.name.trim().toLowerCase()) : null;
     if (k === undefined || !gr) return;
@@ -1385,8 +1424,8 @@ function syncQrToGrades(silent) {
       updated++;
     }
   });
-  if (updated) renderGrades();
-  if (!silent) toast(updated ? `Synced ${updated} QR scan(s) into Semester Grades!` : 'No matching dates/names found between Live Attendance and the 8 session dates.');
+  if (updated || datesChanged) renderGrades();
+  if (!silent) toast(updated ? `Synced ${updated} QR scan(s) into ${gradeSem} Sem Grades!` : 'No matching QR scans found for this semester.');
   return updated;
 }
 
@@ -1407,7 +1446,11 @@ async function loadGrades(sem) {
   const cfg = d.config || {};
   gradeAy = cfg.ay || '2026-2027';
   if ($('gAy')) $('gAy').value = gradeAy;
-  gradeDates = (Array.isArray(cfg.dates) && cfg.dates.length === 8 ? cfg.dates : DEFAULT_GRADE_DATES).map(formatExcelDate);
+  const defaultDates = gradeSem === '2nd' ? ['', '', '', '', '', '', '', ''] : DEFAULT_GRADE_DATES;
+  gradeDates = (Array.isArray(cfg.dates) && cfg.dates.length ? cfg.dates : defaultDates).map(formatExcelDate);
+  if (gradeSem === '2nd' && gradeDates.every(d => !String(d || '').trim())) {
+    getScannedDatesForSem('2nd').forEach((sd, idx) => { if (idx < gradeDates.length) gradeDates[idx] = sd; });
+  }
   gradeSessionTypes = Array.isArray(cfg.session_types) && cfg.session_types.length === 8 ? cfg.session_types.slice() : DEFAULT_SESSION_TYPES.slice();
   let rawRows = d.rows || [];
   let seededFrom1st = false;
@@ -1648,27 +1691,35 @@ if ($('gTemplate')) $('gTemplate').onclick = () => {
     : gradeRows.map((r, idx) => normGradeRow({ nr: r.nr || idx + 1, name: r.name, designation: r.designation, gender: r.gender, course: r.course }, idx));
   if (!baseList.length) return toast('No cadets found in Database Roster yet.', false);
 
-  // Fill attendance from Live Attendance scans if any match
+  // Dates start blank until there is QR attendance activity for this semester
+  const n = Math.max(8, gradeDates.length || 8);
+  const tmplDates = new Array(n).fill('');
+  const scannedDates = getScannedDatesForSem(gradeSem);
+  scannedDates.forEach((sd, idx) => { if (idx < tmplDates.length) tmplDates[idx] = sd; });
+
+  // Fill attendance from Live Attendance scans matching those scanned dates
   const dateMap = new Map();
-  gradeDates.forEach((d, k) => { const key = normDateKey(d); if (key) dateMap.set(key, k); });
+  tmplDates.forEach((d, k) => { const key = normDateKey(d); if (key) dateMap.set(key, k); });
   const byName = new Map(baseList.map(r => [r.name.trim().toLowerCase(), r]));
   attRecords.forEach((rec) => {
+    if (!isDateInSem(rec.date, gradeSem) || rec.timeIn === 'Excel Import') return;
     const k = dateMap.get(normDateKey(rec.date));
     const gr = rec.name ? byName.get(rec.name.trim().toLowerCase()) : null;
     if (k !== undefined && gr && !/absent/i.test(rec.status || '')) {
       gr.attendance[k] = true;
     }
   });
-  exportGradeWorkbook(baseList, true);
+  exportGradeWorkbook(baseList, true, tmplDates);
 };
 
 if ($('gExport')) $('gExport').onclick = () => {
   if (typeof XLSX === 'undefined') return toast('Excel library not loaded', false);
   if (!gradeRows.length) return toast('No cadet grade rows to export', false);
-  exportGradeWorkbook(gradeRows, false);
+  exportGradeWorkbook(gradeRows, false, gradeDates);
 };
 
-function exportGradeWorkbook(sourceRows, isTemplate) {
+function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
+  const datesUsed = Array.isArray(activeDates) ? activeDates : gradeDates;
 
   gradeAy = ($('gAy').value || '2026-2027').trim();
   const semLabel = gradeSem === '2nd' ? '2ND SEMESTER' : '1ST SEMESTER';
@@ -1680,7 +1731,7 @@ function exportGradeWorkbook(sourceRows, isTemplate) {
     else if (v !== '' && v != null) ws[addr] = { t: t || (typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's'), v };
   };
 
-  const n = Math.max(1, gradeDates.length || 8);
+  const n = Math.max(1, datesUsed.length || 8);
   const attStartC = 5;
   const attCountC = attStartC + n;
   const attAvgC = attCountC + 1;
@@ -1709,9 +1760,11 @@ function exportGradeWorkbook(sourceRows, isTemplate) {
     setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: idx }), h, 's');
   });
   for (let i = 0; i < n; i++) {
-    const dStr = gradeDates[i] || DEFAULT_GRADE_DATES[i] || `S${i + 1}`;
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: attStartC + i }), dStr, 's');
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: demStartC + i }), dStr, 's');
+    const dStr = datesUsed[i] || '';
+    if (dStr) {
+      setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: attStartC + i }), dStr, 's');
+      setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: demStartC + i }), dStr, 's');
+    }
   }
   setCell(ws1, `${colL(midC)}3`, gradeColLabels.midterm, 's');
   setCell(ws1, `${colL(endC)}3`, gradeColLabels.endterm, 's');
@@ -1766,7 +1819,7 @@ function exportGradeWorkbook(sourceRows, isTemplate) {
   for (let i = 0; i < n; i++) {
     const r = 5 + i;
     const ac = colL(attStartC + i), dc = colL(demStartC + i);
-    setCell(ws2, `A${r}`, gradeDates[i] || DEFAULT_GRADE_DATES[i] || `S${i + 1}`, 's');
+    setCell(ws2, `A${r}`, datesUsed[i] || '', 's');
     setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's');
     setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`);
     setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`);
