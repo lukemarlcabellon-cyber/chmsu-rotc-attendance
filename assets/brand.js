@@ -9,3 +9,46 @@ document.addEventListener('DOMContentLoaded', () => {
   if (a) a.src = LOGO_CHMSU; if (b) b.src = LOGO_ROTC;
   const ic = document.querySelector('link[rel=icon]'); if (ic) ic.href = FAVICON_URI;
 });
+
+// Shared Left Sidebar Drawer
+document.addEventListener('DOMContentLoaded', () => {
+  const st = document.createElement('style');
+  st.textContent =
+    '.menu-btn{width:46px;height:46px;border-radius:12px;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none;transition:.15s}' +
+    '.menu-btn:hover,.menu-btn:focus-visible{border-color:#f6c945;color:#f6c945;outline:none}' +
+    '.menu-btn svg{width:24px;height:24px;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}' +
+    '.sb-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.58);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:.2s}' +
+    '.sb-back.open{opacity:1;pointer-events:auto}' +
+    '.sb{position:fixed;top:0;left:0;bottom:0;width:min(82vw,300px);z-index:61;background:#072712;border-right:2px solid #f6c945;padding:18px 16px;display:flex;flex-direction:column;gap:8px;transform:translateX(-105%);transition:transform .22s ease;box-shadow:12px 0 36px rgba(0,0,0,.55)}' +
+    '.sb.open{transform:translateX(0)}' +
+    '.sb-top{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.2);margin-bottom:6px}' +
+    '.sb-top b{color:#f6c945;font-family:"Alfa Slab One",Georgia,serif;font-weight:400;font-size:1.1rem}' +
+    '.sb-close{width:36px;height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font-size:1.3rem;cursor:pointer}' +
+    '.sb a{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;color:#fff;text-decoration:none;font-weight:700;border:1px solid transparent;transition:.15s}' +
+    '.sb a:hover{background:rgba(255,255,255,.08);border-color:rgba(246,201,69,.5)}' +
+    '.sb a.on{background:#f6c945;color:#10281a}';
+  document.head.appendChild(st);
+
+  const p = location.pathname.replace(/\/index\.html$/, '/');
+  const isOn = (href) => (href === '/' ? p === '/' : p.startsWith(href));
+  const back = document.createElement('div');
+  back.className = 'sb-back';
+  const nav = document.createElement('aside');
+  nav.className = 'sb';
+  nav.setAttribute('aria-label', 'Sidebar navigation');
+  nav.innerHTML =
+    '<div class="sb-top"><b>CHMSU ROTC Unit</b><button type="button" class="sb-close" aria-label="Close menu">&times;</button></div>' +
+    '<a href="/" class="' + (isOn('/') ? 'on' : '') + '">Home</a>' +
+    '<a href="/qr-id/" class="' + (isOn('/qr-id/') ? 'on' : '') + '">Cadet QR ID</a>' +
+    '<a href="/platoons/" class="' + (isOn('/platoons/') ? 'on' : '') + '">Designated Platoons</a>' +
+    '<a href="/org-charts/" class="' + (isOn('/org-charts/') ? 'on' : '') + '">Organizational Charts</a>' +
+    '<a href="https://www.facebook.com/chmsurumainofficialpage" target="_blank" rel="noopener noreferrer" style="margin-top:auto;border-color:rgba(255,255,255,.2)">Official Facebook Page &nearr;</a>';
+  document.body.append(back, nav);
+
+  const toggle = (open) => { back.classList.toggle('open', open); nav.classList.toggle('open', open); };
+  const btn = document.getElementById('menuBtn');
+  if (btn) btn.addEventListener('click', () => toggle(!nav.classList.contains('open')));
+  back.addEventListener('click', () => toggle(false));
+  nav.querySelector('.sb-close').addEventListener('click', () => toggle(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
+});
