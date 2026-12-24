@@ -56,6 +56,10 @@ tr:hover td{background:rgba(255,255,255,.04)}
 .tabs button{padding:10px 14px;border-radius:12px;font-size:.92rem}
 .tabs button.on{background:var(--gold);border-color:var(--gold);color:#10281a}
 .tab-pane[hidden]{display:none}
+.subtabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:6px;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:14px}
+.subtabs button{padding:8px 14px;border-radius:10px;font-size:.86rem;border:1px solid transparent;background:transparent}
+.subtabs button.on{background:rgba(244,196,48,.16);border-color:var(--gold);color:var(--gold);font-weight:700}
+.sub-pane[hidden]{display:none}
 .bars{display:grid;gap:10px}
 .bar-row{display:grid;grid-template-columns:110px 1fr 70px;gap:10px;align-items:center;font-size:.9rem}
 .bar-track{height:12px;border-radius:99px;background:rgba(0,0,0,.35);overflow:hidden;border:1px solid var(--line)}
@@ -84,10 +88,12 @@ select:focus,input[type=date]:focus{border-color:var(--gold);outline:0}
 .ge-tbl thead th{position:sticky;top:0;z-index:3;background:#0d2513;color:var(--gold);font-size:.7rem;text-transform:uppercase;letter-spacing:.03em}
 .ge-tbl th.ge-sticky,.ge-tbl td.ge-sticky{position:sticky;left:0;z-index:2;background:#0b2010;text-align:left;min-width:190px;max-width:220px}
 .ge-tbl thead th.ge-sticky{z-index:4;background:#0d2513}
-.ge-inp{padding:4px 6px;font-size:.78rem;border-radius:6px;background:rgba(255,255,255,.06);border:1px solid var(--border);color:var(--text)}
-.ge-num{width:46px;text-align:center}
-.ge-txt{width:100%;min-width:140px}
-.ge-sm{width:66px}
+.ge-inp{padding:5px 7px;font-size:.8rem;border-radius:6px;background:rgba(255,255,255,.07);border:1px solid var(--border);color:var(--text);font-variant-numeric:tabular-nums}
+.ge-num{width:52px;text-align:center}
+.ge-exam{width:66px;text-align:center}
+.ge-txt{width:100%;min-width:155px}
+.ge-sm{width:84px}
+.ge-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .ge-calc{font-weight:700;color:var(--gold);background:rgba(244,196,48,.06)}
 .ge-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:12px}
 .ge-date-box{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:7px 9px}
@@ -141,7 +147,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
     <div class="login-card">
       <span class="login-badge">CHMSU ROTC Unit · Authorized Officers</span>
       <h1>Attendance Admin</h1>
-      <p>Sign in with your Supabase officer account or Google account.</p>
+      <p>Sign in with your officer account or Google account.</p>
       <form id="loginForm" class="login-form">
         <div><label for="emailInput">Email</label><input id="emailInput" type="email" placeholder="officer@gmail.com" autocomplete="email" required></div>
         <div><label for="pwInput">Password</label><input id="pwInput" type="password" placeholder="Password" autocomplete="current-password" required></div>
@@ -172,11 +178,9 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 
     <div class="tabs" role="tablist" aria-label="Admin sections">
       <button type="button" class="on" data-tab="dash">Dashboard</button>
-      <button type="button" data-tab="att">Attendance &amp; Grades</button>
-      <button type="button" data-tab="grades">Grade Encoding</button>
-      <button type="button" data-tab="roster">Roster &amp; Platoons</button>
-      <button type="button" data-tab="site">Unit Site (Platoons &amp; Org)</button>
-      <button type="button" data-tab="hybrid">Hybrid &amp; Sync</button>
+      <button type="button" data-tab="cag">Cadets, Attendance &amp; Grades</button>
+      <button type="button" data-tab="site">Unit Site (Activities &amp; Org)</button>
+      <button type="button" data-tab="hybrid">Database &amp; Sync</button>
     </div>
 
     <!-- ===== TAB: DASHBOARD ===== -->
@@ -187,7 +191,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
         <div class="stat warn"><small>Late Today</small><b id="dLate">0</b></div>
         <div class="stat"><small>Timed Out Today</small><b id="dOut">0</b></div>
         <div class="stat"><small>Avg Score Today</small><b id="dAvg">-</b></div>
-        <div class="stat"><small>Supabase Mirror</small><b id="dSupa" style="font-size:1rem">Checking...</b></div>
+        <div class="stat"><small>Database Mirror</small><b id="dSupa" style="font-size:1rem">Checking...</b></div>
       </div>
       <div class="panel">
         <h2>Today's Attendance by Platoon</h2>
@@ -205,97 +209,160 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
       </div>
     </div>
 
-    <!-- ===== TAB: ATTENDANCE & GRADES ===== -->
-    <div id="tab-att" class="tab-pane" hidden>
-      <div class="panel">
-        <div class="top" style="margin-bottom:10px">
-          <h2>Attendance &amp; Grades</h2>
-          <div class="btns">
-            <button id="btnXlsx" class="good">Export Excel (.xlsx)</button>
-            <button id="btnPdf" class="primary">Print / Save PDF</button>
+    <!-- ===== TAB: CADETS, ATTENDANCE & GRADES (COMBINED) ===== -->
+    <div id="tab-cag" class="tab-pane" hidden>
+      <div class="subtabs" role="tablist" aria-label="Cadet records views">
+        <button type="button" class="on" data-sub="att">Live Attendance</button>
+        <button type="button" data-sub="grades">Semester Grades</button>
+        <button type="button" data-sub="roster">Roster &amp; QR Cards</button>
+        <button type="button" data-sub="platoons">Designated Platoons</button>
+      </div>
+
+      <div id="sub-att" class="sub-pane">
+        <div class="panel">
+          <div class="top" style="margin-bottom:10px">
+            <h2>Live Attendance Log</h2>
+            <div class="btns">
+              <button id="btnXlsx" class="good">Export Excel (.xlsx)</button>
+              <button id="btnPdf" class="primary">Print / Save PDF</button>
+            </div>
+          </div>
+          <div class="row" style="margin-top:0">
+            <input id="fSearch" class="grow" type="text" placeholder="Filter by name or ID" autocomplete="off">
+            <select id="fPlatoon"><option value="">All Platoons</option></select>
+            <select id="fStatus">
+              <option value="">All Statuses</option>
+              <option value="Present">Present / On Time</option>
+              <option value="Late">Late</option>
+              <option value="Excused">Excused</option>
+              <option value="Absent">Absent</option>
+            </select>
+            <input id="fFrom" type="date" title="From date">
+            <input id="fTo" type="date" title="To date">
+            <button id="btnFilterApply">Load</button>
+          </div>
+          <div class="tw" style="margin-top:12px">
+            <table>
+              <thead><tr><th>Date</th><th>ID</th><th>Name</th><th>Platoon</th><th>Time In</th><th>Status</th><th>Time Out</th><th>Score</th><th></th></tr></thead>
+              <tbody id="attBody"></tbody>
+            </table>
+          </div>
+          <div id="attEmpty" class="empty" hidden>No attendance records match your filters.</div>
+        </div>
+      </div>
+
+      <div id="sub-grades" class="sub-pane" hidden>
+        <div class="panel">
+          <div style="margin-bottom:12px">
+            <h2>Semester Grade Encoding</h2>
+            <p class="hint" style="margin:3px 0 0">Edit Attendance (30%), Demerit (30%), and Midterm/Endterm Exams (40%) per semester. Importing Excel automatically updates Platoons &amp; Grades.</p>
+          </div>
+          <div class="ge-toolbar">
+            <select id="gSem" style="min-width:140px">
+              <option value="1st">1st Semester</option>
+              <option value="2nd">2nd Semester</option>
+            </select>
+            <input id="gAy" type="text" value="2026-2027" placeholder="AY e.g. 2026-2027" style="width:120px">
+            <button type="button" id="gLoad">Load</button>
+            <label class="btn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:.86rem">
+              Import Excel (.xlsx)
+              <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
+            </label>
+            <button type="button" id="gAddRow">+ Add Cadet</button>
+            <button type="button" id="gSave" class="primary">Save to Database</button>
+            <button type="button" id="gExport" class="good">Export Exact Excel (.xlsx)</button>
+          </div>
+
+          <details style="margin-bottom:12px">
+            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Training Dates &amp; Session Types (8 Sessions)</summary>
+            <div id="gDatesGrid" class="ge-dates" style="margin-top:10px"></div>
+          </details>
+
+          <div class="row" style="margin-bottom:10px">
+            <input id="gSearch" type="search" placeholder="Filter cadets by name, NR, designation, course..." style="flex:1;min-width:220px">
+            <span class="hint" id="gCountLabel">0 cadets loaded</span>
+          </div>
+
+          <div class="ge-wrap">
+            <table class="ge-tbl" id="gTable">
+              <thead id="gThead"></thead>
+              <tbody id="gTbody"></tbody>
+            </table>
           </div>
         </div>
-        <div class="row" style="margin-top:0">
-          <input id="fSearch" class="grow" type="text" placeholder="Filter by name or ID" autocomplete="off">
-          <select id="fPlatoon"><option value="">All Platoons</option></select>
-          <select id="fStatus">
-            <option value="">All Statuses</option>
-            <option value="Present">Present / On Time</option>
-            <option value="Late">Late</option>
-            <option value="Excused">Excused</option>
-            <option value="Absent">Absent</option>
-          </select>
-          <input id="fFrom" type="date" title="From date">
-          <input id="fTo" type="date" title="To date">
-          <button id="btnFilterApply">Load</button>
+      </div>
+
+      <div id="sub-roster" class="sub-pane" hidden>
+        <div class="panel">
+          <div class="top" style="margin-bottom:8px">
+            <h2>Add Cadets to Roster</h2>
+            <div class="btns">
+              <button id="btnSync" title="Fill missing IDs and QR codes for rows typed directly in the sheet">Sync sheet</button>
+              <button id="btnPrint" title="Prints the selected people, or everyone matching the search">Print QR cards</button>
+              <button id="btnCsv" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
+            </div>
+          </div>
+          <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes | Alpha   (optional ID and Platoon)"></textarea>
+          <div id="preview" aria-live="polite"></div>
+          <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). Optional 3rd column sets Platoon (e.g. <code>Ana Cruz | Alpha</code> or <code>2026-0100 | Carla Reyes | Bravo</code>).</div>
+          <div class="row">
+            <button id="btnAdd" class="good">Add to Google Sheet</button>
+          </div>
         </div>
-        <div class="tw" style="margin-top:12px">
-          <table>
-            <thead><tr><th>Date</th><th>ID</th><th>Name</th><th>Platoon</th><th>Time In</th><th>Status</th><th>Time Out</th><th>Score</th><th></th></tr></thead>
-            <tbody id="attBody"></tbody>
-          </table>
+
+        <div class="panel">
+          <div class="stats" id="stats">
+            <div class="stat"><small>Total Cadets</small><b id="stTotal">0</b></div>
+            <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
+            <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
+            <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
+          </div>
+          <div class="row" style="margin-top:0">
+            <h2 class="grow" style="margin:0">Cadet Roster <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
+            <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
+          </div>
+          <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="delHistory"> When deleting, also remove attendance records</label>
+          <div id="bulk" hidden>
+            <b><span id="selN">0</span> selected</b>
+            <button id="bDl">Download cards</button>
+            <button id="bPrint">Print</button>
+            <button id="bDel" class="danger">Delete</button>
+            <button id="bClear">Clear</button>
+          </div>
+          <div class="tw">
+            <table>
+              <thead><tr><th><input type="checkbox" id="pickAll" aria-label="Select all shown"></th><th>ID</th><th>Name</th><th>Platoon</th><th>QR</th><th></th></tr></thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+          <div id="empty" class="empty" hidden>No people found.</div>
+          <div class="row" style="justify-content:center"><button id="more" hidden>Show more</button></div>
         </div>
-        <div id="attEmpty" class="empty" hidden>No attendance records match your filters.</div>
+      </div>
+
+      <div id="sub-platoons" class="sub-pane" hidden>
+        <div class="panel">
+          <div class="top" style="margin-bottom:10px">
+            <h2>Designated Platoons (Public Page)</h2>
+            <div class="btns">
+              <button type="button" id="btnAddPlatoon">+ Add Platoon</button>
+              <button type="button" id="btnSavePlatoons" class="primary">Save Platoons to Database</button>
+            </div>
+          </div>
+          <p class="hint" style="margin:0 0 12px">Changes saved here appear immediately on the public <b>/platoons/</b> page. Importing Excel in <b>Semester Grades</b> also updates platoons automatically.</p>
+          <div id="plEdList"></div>
+        </div>
       </div>
     </div>
 
-    <!-- ===== TAB: ROSTER & PLATOONS ===== -->
-    <div id="tab-roster" class="tab-pane" hidden>
-      <div class="panel">
-        <div class="top" style="margin-bottom:8px">
-          <h2>Add people</h2>
-          <div class="btns">
-            <button id="btnSync" title="Fill missing IDs and QR codes for rows typed directly in the sheet">Sync sheet</button>
-            <button id="btnPrint" title="Prints the selected people, or everyone matching the search">Print QR cards</button>
-            <button id="btnCsv" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
-          </div>
-        </div>
-        <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes | Alpha   (optional ID and Platoon)"></textarea>
-        <div id="preview" aria-live="polite"></div>
-        <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). Optional 3rd column sets Platoon (e.g. <code>Ana Cruz | Alpha</code> or <code>2026-0100 | Carla Reyes | Bravo</code>).</div>
-        <div class="row">
-          <button id="btnAdd" class="good">Add to Google Sheet</button>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="stats" id="stats">
-          <div class="stat"><small>Total Cadets</small><b id="stTotal">0</b></div>
-          <div class="stat"><small>Showing</small><b id="stShown">0</b></div>
-          <div class="stat"><small>Selected</small><b id="stSel">0</b></div>
-          <div class="stat" id="stMissBox"><small>Missing IDs</small><b id="stMiss">0</b></div>
-        </div>
-        <div class="row" style="margin-top:0">
-          <h2 class="grow" style="margin:0">People <span id="count" style="color:var(--muted);font-weight:400"></span></h2>
-          <input id="search" class="grow" type="text" placeholder="Search name or ID" autocomplete="off">
-        </div>
-        <label class="chk" style="margin:10px 0 0"><input type="checkbox" id="delHistory"> When deleting, also remove attendance records</label>
-        <div id="bulk" hidden>
-          <b><span id="selN">0</span> selected</b>
-          <button id="bDl">Download cards</button>
-          <button id="bPrint">Print</button>
-          <button id="bDel" class="danger">Delete</button>
-          <button id="bClear">Clear</button>
-        </div>
-        <div class="tw">
-          <table>
-            <thead><tr><th><input type="checkbox" id="pickAll" aria-label="Select all shown"></th><th>ID</th><th>Name</th><th>Platoon</th><th>QR</th><th></th></tr></thead>
-            <tbody id="tbody"></tbody>
-          </table>
-        </div>
-        <div id="empty" class="empty" hidden>No people found.</div>
-        <div class="row" style="justify-content:center"><button id="more" hidden>Show more</button></div>
-      </div>
-    </div>
-
-    <!-- ===== TAB: UNIT SITE (PLATOONS & ORG CHARTS) ===== -->
+    <!-- ===== TAB: UNIT SITE (ACTIVITIES & ORG CHARTS) ===== -->
     <div id="tab-site" class="tab-pane" hidden>
       <div class="panel">
         <div class="top" style="margin-bottom:10px">
           <h2>Recent Activities / Events (Homepage Top)</h2>
           <div class="btns">
             <button type="button" id="btnAddAct">+ Add Activity</button>
-            <button type="button" id="btnSaveAct" class="primary">Save Activities to Supabase</button>
+            <button type="button" id="btnSaveAct" class="primary">Save Activities to Database</button>
           </div>
         </div>
         <p class="hint" style="margin:0 0 12px">The 1st item appears as the large featured photo on the homepage; items 2&ndash;4 appear beside it under <b>More Activities and Events</b>.</p>
@@ -304,22 +371,10 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 
       <div class="panel">
         <div class="top" style="margin-bottom:10px">
-          <h2>Designated Platoons (Public Page)</h2>
-          <div class="btns">
-            <button type="button" id="btnAddPlatoon">+ Add Platoon</button>
-            <button type="button" id="btnSavePlatoons" class="primary">Save Platoons to Supabase</button>
-          </div>
-        </div>
-        <p class="hint" style="margin:0 0 12px">Changes saved here appear immediately on the public <b>/platoons/</b> page.</p>
-        <div id="plEdList"></div>
-      </div>
-
-      <div class="panel">
-        <div class="top" style="margin-bottom:10px">
           <h2>Organizational Charts (with Photo Import)</h2>
           <div class="btns">
             <button type="button" id="btnAddOrg">+ Add Position</button>
-            <button type="button" id="btnSaveOrg" class="primary">Save Org Charts to Supabase</button>
+            <button type="button" id="btnSaveOrg" class="primary">Save Org Charts to Database</button>
           </div>
         </div>
         <p class="hint" style="margin:0 0 12px">Upload photos (auto-resized for fast loading) and edit positions for <b>/org-charts/</b>.</p>
@@ -327,64 +382,20 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
       </div>
     </div>
 
-    <!-- ===== TAB: HYBRID & SYNC ===== -->
+    <!-- ===== TAB: DATABASE & SYNC ===== -->
     <div id="tab-hybrid" class="tab-pane" hidden>
       <div class="panel">
-        <h2>Hybrid Storage (Google Sheets + Supabase)</h2>
+        <h2>Hybrid Storage (Google Sheets + Cloud Database)</h2>
         <p class="hint" style="font-size:.95rem;margin-top:4px">
-          <b>Primary Database:</b> Google Sheets via Apps Script (handles all live scans, roster edits, and offline resilience).<br>
-          <b>Secondary Mirror:</b> Supabase PostgreSQL (<span id="supaStatusText">Checking...</span>).
+          <b>Primary Storage:</b> Google Sheets via Apps Script (handles all live scans, roster edits, and offline resilience).<br>
+          <b>Cloud Database:</b> PostgreSQL Mirror (<span id="supaStatusText">Checking...</span>).
         </p>
         <div class="row">
-          <button id="btnSupaSync" class="primary">Sync Google Sheet &rarr; Supabase Now</button>
+          <button id="btnSupaSync" class="primary">Sync Google Sheet &rarr; Database Now</button>
         </div>
         <p class="hint" style="margin-top:12px">
-          To connect Supabase: run <code>supabase/schema.sql</code> in your Supabase SQL Editor, then add <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code> in Google Apps Script &rarr; <b>Project Settings &rarr; Script Properties</b>.
+          Configure your database connection in Google Apps Script &rarr; <b>Project Settings &rarr; Script Properties</b>.
         </p>
-      </div>
-    </div>
-
-    <!-- ===== TAB: GRADE ENCODING ===== -->
-    <div id="tab-grades" class="tab-pane" hidden>
-      <div class="panel">
-        <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:10px">
-          <div>
-            <h2>Semester Grade Encoding (Supabase)</h2>
-            <p class="hint" style="margin:2px 0 0">Edit Attendance (30%), Demerit (30%), and Midterm/Endterm Exams (40%) per semester, then export in exact unit Excel format.</p>
-          </div>
-          <div class="row">
-            <select id="gSem" style="min-width:130px">
-              <option value="1st">1st Semester</option>
-              <option value="2nd">2nd Semester</option>
-            </select>
-            <input id="gAy" type="text" value="2026-2027" placeholder="AY e.g. 2026-2027" style="width:125px">
-            <button type="button" id="gLoad">Load</button>
-            <label class="btn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:rgba(255,255,255,.05);font-size:.86rem">
-              Import Excel (.xlsx)
-              <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
-            </label>
-            <button type="button" id="gAddRow">+ Add Cadet</button>
-            <button type="button" id="gSave" class="primary">Save to Supabase</button>
-            <button type="button" id="gExport" class="ok">Export Exact Excel (.xlsx)</button>
-          </div>
-        </div>
-
-        <details style="margin-bottom:12px">
-          <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Training Dates &amp; Session Types (8 Sessions)</summary>
-          <div id="gDatesGrid" class="ge-dates" style="margin-top:10px"></div>
-        </details>
-
-        <div class="row" style="margin-bottom:10px">
-          <input id="gSearch" type="search" placeholder="Filter cadets by name, NR, designation, course..." style="flex:1;min-width:220px">
-          <span class="hint" id="gCountLabel">0 cadets loaded</span>
-        </div>
-
-        <div class="ge-wrap">
-          <table class="ge-tbl" id="gTable">
-            <thead id="gThead"></thead>
-            <tbody id="gTbody"></tbody>
-          </table>
-        </div>
       </div>
     </div>
   </div>
@@ -759,6 +770,12 @@ document.querySelectorAll('.tabs button').forEach((btn) => {
     document.querySelectorAll('.tab-pane').forEach((p) => { p.hidden = p.id !== 'tab-' + btn.dataset.tab; });
   };
 });
+document.querySelectorAll('.subtabs button').forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll('.subtabs button').forEach((b) => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.sub-pane').forEach((p) => { p.hidden = p.id !== 'sub-' + btn.dataset.sub; });
+  };
+});
 $('fSearch').addEventListener('input', debounce(renderAttendance, 150));
 $('fPlatoon').onchange = renderAttendance; $('fStatus').onchange = renderAttendance;
 $('btnFilterApply').onclick = () => run(loadAttendance);
@@ -827,11 +844,11 @@ $('btnPdf').onclick = () => {
 };
 window.addEventListener('afterprint', () => { document.body.classList.remove('printing-report'); $('printReport').innerHTML = ''; });
 $('btnSupaSync').onclick = () => run(async () => {
-  notify('Syncing Google Sheet to Supabase...', 'warn');
+  notify('Syncing Google Sheet to Database...', 'warn');
   const d = await api('admin_sync_supabase');
-  if (!d.success) throw new Error(d.message || 'Supabase sync failed');
+  if (!d.success) throw new Error(d.message || 'Database sync failed');
   supaOk = true; updateSupaUi();
-  notify('Synced ' + d.cadetsSynced + ' cadets and ' + d.attendanceSynced + ' attendance rows to Supabase.');
+  notify('Synced ' + d.cadetsSynced + ' cadets and ' + d.attendanceSynced + ' attendance rows to Database.');
 });
 
 // ---------- Unit Site Editor (Platoons & Org Charts with Photo Import) ----------
@@ -949,7 +966,7 @@ $('actEdList').addEventListener('change', async (e) => {
     readSiteEditors();
     siteActivities[i].photo_url = await resizePhoto(e.target.files[0], 640, 360);
     renderSiteEditors();
-    notify('Activity photo imported! Click "Save Activities to Supabase" to publish.');
+    notify('Activity photo imported! Click "Save Activities to Database" to publish.');
   } catch (err) { notify(err.message, 'err'); }
 });
 $('btnSaveAct').onclick = () => {
@@ -957,7 +974,7 @@ $('btnSaveAct').onclick = () => {
   run(async () => {
     const d = await api('admin_save_activities', { activities: siteActivities });
     if (!d.success) throw new Error(d.message || 'Could not save activities');
-    notify('Saved ' + d.saved + ' activity item(s) to Supabase! Live on homepage.');
+    notify('Saved ' + d.saved + ' activity item(s) to Database! Live on homepage.');
   });
 };
 $('btnAddPlatoon').onclick = () => { readSiteEditors(); sitePlatoons.push({ company: 'Alpha', name: 'New Platoon', leader: '', area: '', members: [] }); renderSiteEditors(); };
@@ -970,7 +987,7 @@ $('btnSavePlatoons').onclick = () => {
   run(async () => {
     const d = await api('admin_save_platoons', { platoons: sitePlatoons });
     if (!d.success) throw new Error(d.message || 'Could not save platoons');
-    notify('Saved ' + d.saved + ' platoon(s) to Supabase! Live on /platoons/.');
+    notify('Saved ' + d.saved + ' platoon(s) to Database! Live on /platoons/.');
   });
 };
 $('btnAddOrg').onclick = () => { readSiteEditors(); siteOrg.push({ chart: 'corps', tier: 'staff', role: 'Officer', name: '', sub: '', photo_url: '' }); renderSiteEditors(); };
@@ -987,7 +1004,7 @@ $('orgEdList').addEventListener('change', async (e) => {
     readSiteEditors();
     siteOrg[i].photo_url = await resizePhoto(e.target.files[0]);
     renderSiteEditors();
-    notify('Photo imported! Click "Save Org Charts to Supabase" to publish.');
+    notify('Photo imported! Click "Save Org Charts to Database" to publish.');
   } catch (err) { notify(err.message, 'err'); }
 });
 $('btnSaveOrg').onclick = () => {
@@ -995,7 +1012,7 @@ $('btnSaveOrg').onclick = () => {
   run(async () => {
     const d = await api('admin_save_org', { orgNodes: siteOrg });
     if (!d.success) throw new Error(d.message || 'Could not save org charts');
-    notify('Saved ' + d.saved + ' position(s) to Supabase! Live on /org-charts/.');
+    notify('Saved ' + d.saved + ' position(s) to Database! Live on /org-charts/.');
   });
 };
 
@@ -1065,6 +1082,20 @@ sb.auth.getSession().then(({ data }) => { if (data && data.session && !API_URL.s
 // ===== GRADE ENCODING (1ST / 2ND SEM + EXACT EXCEL EXPORT) =====
 const DEFAULT_GRADE_DATES = ['8/29/26','9/5/26','9/12/26','9/19/26','9/26/26','10/3/26','10/10/26','10/17/26'];
 const DEFAULT_SESSION_TYPES = ['Time-in & Time-out','Time-in & Time-out','Time-in & Time-out','Time-in & Time-out','Time-in Only','Time-in & Time-out','Time-in & Time-out','Time-in & Time-out'];
+
+function formatExcelDate(val) {
+  if (val == null || val === '') return '';
+  const num = Number(val);
+  if (isFinite(num) && num > 30000 && num < 80000 && /^\d+(\.\d+)?$/.test(String(val).trim())) {
+    if (typeof XLSX !== 'undefined' && XLSX.SSF && XLSX.SSF.parse_date_code) {
+      const p = XLSX.SSF.parse_date_code(num);
+      if (p && p.y && p.m && p.d) return `${p.m}/${p.d}/${String(p.y).slice(-2)}`;
+    }
+    const dt = new Date(Math.round((num - 25569) * 86400 * 1000));
+    return `${dt.getUTCMonth() + 1}/${dt.getUTCDate()}/${String(dt.getUTCFullYear()).slice(-2)}`;
+  }
+  return String(val).trim();
+}
 
 function normGradeRow(r, idx) {
   const att = Array.isArray(r.attendance) ? r.attendance.slice(0, 8) : [];
@@ -1160,8 +1191,8 @@ function renderGrades() {
       ${demCells}
       <td class="ge-calc" data-cd="${i}">${c.demTotal}</td>
       <td class="ge-calc" data-cda="${i}">${(c.demAvg * 100).toFixed(1)}%</td>
-      <td><input type="number" min="0" max="100" step="1" class="ge-inp ge-num" data-gi="${i}" data-f="midterm" value="${esc(r.midterm)}"></td>
-      <td><input type="number" min="0" max="100" step="1" class="ge-inp ge-num" data-gi="${i}" data-f="endterm" value="${esc(r.endterm)}"></td>
+      <td><input type="number" min="0" max="100" step="any" class="ge-inp ge-exam" data-gi="${i}" data-f="midterm" value="${esc(r.midterm)}"></td>
+      <td><input type="number" min="0" max="100" step="any" class="ge-inp ge-exam" data-gi="${i}" data-f="endterm" value="${esc(r.endterm)}"></td>
       <td class="ge-calc" data-cea="${i}">${(c.examAvg * 100).toFixed(1)}%</td>
       <td class="ge-calc" data-cfg="${i}">${c.finalGrade}</td>
       <td><button type="button" data-gdel="${i}" title="Remove row" style="padding:3px 7px;font-size:.75rem">✕</button></td>`;
@@ -1211,7 +1242,7 @@ async function loadGrades(sem) {
   const cfg = d.config || {};
   gradeAy = cfg.ay || '2026-2027';
   if ($('gAy')) $('gAy').value = gradeAy;
-  gradeDates = Array.isArray(cfg.dates) && cfg.dates.length === 8 ? cfg.dates.slice() : DEFAULT_GRADE_DATES.slice();
+  gradeDates = (Array.isArray(cfg.dates) && cfg.dates.length === 8 ? cfg.dates : DEFAULT_GRADE_DATES).map(formatExcelDate);
   gradeSessionTypes = Array.isArray(cfg.session_types) && cfg.session_types.length === 8 ? cfg.session_types.slice() : DEFAULT_SESSION_TYPES.slice();
   gradeRows = (d.rows || []).map((r, i) => normGradeRow(r, i));
   renderGradeDates();
@@ -1235,7 +1266,7 @@ if ($('gSave')) $('gSave').onclick = async () => {
       sessionTypes: gradeSessionTypes,
       rows: gradeRows
     });
-    toast(`Saved ${d.saved ?? gradeRows.length} cadet grade records (${gradeSem} Sem) to Supabase!`);
+    toast(`Saved ${d.saved ?? gradeRows.length} cadet grade records (${gradeSem} Sem) to Database!`);
   } catch (err) {
     toast(err.message || 'Failed to save grades', false);
   }
@@ -1261,13 +1292,18 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
 
     const row3 = aoa[2] || [];
     for (let i = 0; i < 8; i++) {
-      if (row3[5 + i] !== undefined && row3[5 + i] !== '') gradeDates[i] = String(row3[5 + i]);
+      if (row3[5 + i] !== undefined && row3[5 + i] !== '') gradeDates[i] = formatExcelDate(row3[5 + i]);
     }
     const wsSum = wb.Sheets['Summary & Audit'];
     if (wsSum) {
       const sumAoa = XLSX.utils.sheet_to_json(wsSum, { header: 1, raw: true, defval: '' });
       for (let i = 0; i < 8; i++) {
-        if (sumAoa[4 + i] && sumAoa[4 + i][1]) gradeSessionTypes[i] = String(sumAoa[4 + i][1]);
+        const sRow = sumAoa[4 + i];
+        if (!sRow) continue;
+        const cA = String(sRow[0] || '').toUpperCase();
+        const cB = String(sRow[1] || '').trim();
+        if (cA.includes('OVERALL') || /^ALL\s+\d+/i.test(cB)) continue;
+        if (cB) gradeSessionTypes[i] = cB;
       }
     }
 
@@ -1290,7 +1326,28 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
     gradeRows = imported;
     renderGradeDates();
     renderGrades();
-    toast(`Imported ${imported.length} cadets from Excel. Click "Save to Supabase" to store.`);
+
+    // Auto-sync designations/platoons into Designated Platoons & Roster view
+    const byDesig = new Map();
+    imported.forEach((c) => {
+      const d = (c.designation || '').trim();
+      if (!d || !c.name) return;
+      if (!byDesig.has(d)) byDesig.set(d, []);
+      byDesig.get(d).push(c.name);
+      const pMatch = people.find((p) => p.name.trim().toLowerCase() === c.name.toLowerCase());
+      if (pMatch) pMatch.platoon = d;
+    });
+    if (byDesig.size) {
+      byDesig.forEach((members, desig) => {
+        const existing = sitePlatoons.find((pl) => (pl.name || '').trim().toLowerCase() === desig.toLowerCase());
+        if (existing) existing.members = members;
+        else sitePlatoons.push({ company: 'Talisay', name: desig, leader: '', area: '', members });
+      });
+      renderSiteEditors();
+      render();
+      updatePlatoonFilter();
+    }
+    toast(`Imported ${imported.length} cadets${byDesig.size ? ` and updated ${byDesig.size} platoon(s)` : ''}. Click "Save to Database" to store.`);
   } catch (err) {
     toast('Excel import failed: ' + err.message, false);
   }
