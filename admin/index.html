@@ -93,8 +93,9 @@ select:focus,input[type=date]:focus{border-color:var(--gold);outline:0}
 .ge-exam{width:66px;text-align:center}
 .ge-txt{width:100%;min-width:155px}
 .ge-sm{width:84px}
-.ge-th-date{width:70px;padding:3px 4px;font-size:.7rem;font-weight:700;text-align:center;background:rgba(244,196,48,.12);border:1px solid rgba(244,196,48,.35);border-radius:5px;color:var(--gold)}
-.ge-th-date:focus{outline:none;border-color:var(--gold);background:rgba(244,196,48,.22)}
+.ge-tbl thead th input.ge-th-inp{width:74px;padding:4px 5px;font-size:.7rem;font-weight:700;text-align:center;text-transform:uppercase;background:rgba(244,196,48,.12);border:1px solid rgba(244,196,48,.35);border-radius:6px;color:var(--gold);font-family:Bitter,Georgia,serif}
+.ge-tbl thead th.ge-sticky input.ge-th-inp{width:100%;min-width:150px;text-align:left}
+.ge-tbl thead th input.ge-th-inp:focus{outline:none;border-color:var(--gold);background:rgba(244,196,48,.24)}
 .ge-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .ge-calc{font-weight:700;color:var(--gold);background:rgba(244,196,48,.06)}
 .ge-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:12px}
@@ -271,7 +272,9 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
               <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
             </label>
             <button type="button" id="gAddRow">+ Add Cadet</button>
-            <button type="button" id="gSyncQr" title="Match Live QR Attendance scans into the 8 session columns">Sync QR Scans &rarr; Grades</button>
+            <button type="button" id="gAddCol" title="Add another training date/session column">+ Add Session</button>
+            <button type="button" id="gRemCol" title="Remove the last training date/session column">- Remove Session</button>
+            <button type="button" id="gSyncQr" title="Match Live QR Attendance scans into the session columns">Sync QR Scans &rarr; Grades</button>
             <button type="button" id="gTemplate" title="Download an Excel template pre-filled with cadet names &amp; attendance from the Database">Download Template (.xlsx)</button>
             <button type="button" id="gSave" class="primary">Save to Database</button>
             <button type="button" id="gExport" class="good">Export Exact Excel (.xlsx)</button>
@@ -1113,6 +1116,8 @@ sb.auth.getSession().then(({ data }) => { if (data && data.session && !API_URL.s
 // ===== GRADE ENCODING (1ST / 2ND SEM + EXACT EXCEL EXPORT) =====
 const DEFAULT_GRADE_DATES = ['8/29/26','9/5/26','9/12/26','9/19/26','9/26/26','10/3/26','10/10/26','10/17/26'];
 const DEFAULT_SESSION_TYPES = ['Time-in & Time-out','Time-in & Time-out','Time-in & Time-out','Time-in & Time-out','Time-in Only','Time-in & Time-out','Time-in & Time-out','Time-in & Time-out'];
+const DEFAULT_COL_LABELS = { nr: 'NR', name: 'NAMES', designation: 'Designation', gender: 'GENDER', course: 'COURSE', att: 'Att', attAvg: 'Att Avg', demSum: 'Dem Sum', demAvg: 'Dem Avg', midterm: 'MID TERM', endterm: 'END TERM', examAvg: 'Exam Avg', grade: 'GRADES' };
+let gradeColLabels = Object.assign({}, DEFAULT_COL_LABELS);
 
 function formatExcelDate(val) {
   if (val == null || val === '') return '';
@@ -1129,10 +1134,11 @@ function formatExcelDate(val) {
 }
 
 function normGradeRow(r, idx) {
-  const att = Array.isArray(r.attendance) ? r.attendance.slice(0, 8) : [];
-  while (att.length < 8) att.push(false);
-  const dem = Array.isArray(r.demerit) ? r.demerit.slice(0, 8) : [];
-  while (dem.length < 8) dem.push(1);
+  const n = Math.max(1, gradeDates.length || 8);
+  const att = Array.isArray(r.attendance) ? r.attendance.slice(0, n) : [];
+  while (att.length < n) att.push(false);
+  const dem = Array.isArray(r.demerit) ? r.demerit.slice(0, n) : [];
+  while (dem.length < n) dem.push(1);
   return {
     nr: r.nr != null && r.nr !== '' ? String(r.nr) : String(idx + 1),
     name: String(r.name || '').trim(),
@@ -1140,17 +1146,18 @@ function normGradeRow(r, idx) {
     gender: String(r.gender || '').trim(),
     course: String(r.course || '').trim(),
     attendance: att.map(v => v === true || String(v).toUpperCase() === 'TRUE' || v === 1),
-    demerit: dem.map(v => { const n = Number(v); return isFinite(n) && n > 0 ? n : 1; }),
+    demerit: dem.map(v => { const num = Number(v); return isFinite(num) && num > 0 ? num : 1; }),
     midterm: r.midterm === '' || r.midterm == null ? '' : Number(r.midterm),
     endterm: r.endterm === '' || r.endterm == null ? '' : Number(r.endterm)
   };
 }
 
 function calcGradeRow(r) {
+  const n = Math.max(1, r.attendance.length || gradeDates.length || 8);
   const attPresent = r.attendance.filter(Boolean).length;
-  const attAvg = (attPresent / 8) * 0.3;
+  const attAvg = (attPresent / n) * 0.3;
   const demTotal = r.demerit.reduce((s, v) => s + (Number(v) || 0), 0);
-  const demAvg = (demTotal / 40) * 0.3;
+  const demAvg = (demTotal / (n * 5)) * 0.3;
   const endScore = Number(r.endterm) || 0;
   const examAvg = (endScore / 50) * 0.4;
   const finalGrade = Math.round((attAvg + demAvg + examAvg) * 100);
@@ -1161,11 +1168,12 @@ function renderGradeDates() {
   const grid = $('gDatesGrid');
   if (!grid) return;
   grid.innerHTML = '';
-  for (let i = 0; i < 8; i++) {
+  const n = Math.max(1, gradeDates.length || 8);
+  for (let i = 0; i < n; i++) {
     const box = document.createElement('div');
     box.className = 'ge-date-box';
-    const d = gradeDates[i] || DEFAULT_GRADE_DATES[i];
-    const st = gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i];
+    const d = gradeDates[i] || DEFAULT_GRADE_DATES[i] || `Session ${i + 1}`;
+    const st = gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out';
     box.innerHTML = `<label>Session ${i + 1} Date &amp; Type</label>
       <input type="text" class="ge-inp" data-gdi="${i}" value="${esc(d)}" style="width:100%;margin-bottom:4px" placeholder="M/D/YY">
       <input type="text" class="ge-inp" data-gsti="${i}" value="${esc(st)}" style="width:100%" placeholder="Session Type">`;
@@ -1183,22 +1191,27 @@ function renderGradeDates() {
 function renderGrades() {
   const thead = $('gThead'), tbody = $('gTbody');
   if (!thead || !tbody) return;
+  const n = Math.max(1, gradeDates.length || 8);
   const q = ($('gSearch')?.value || '').trim().toLowerCase();
   gradeFiltered = gradeRows.map((r, i) => ({ r, i })).filter(({ r }) => {
     if (!q) return true;
     return [r.nr, r.name, r.designation, r.course, r.gender].some(v => String(v || '').toLowerCase().includes(q));
   });
-  $('gCountLabel').textContent = `${gradeFiltered.length} of ${gradeRows.length} cadets (${gradeSem === '2nd' ? '2nd Sem' : '1st Sem'})`;
+  $('gCountLabel').textContent = `${gradeFiltered.length} of ${gradeRows.length} cadets (${gradeSem === '2nd' ? '2nd Sem' : '1st Sem'} · ${n} sessions)`;
 
-  const dHeaders = gradeDates.map((d, i) => `<th><input type="text" class="ge-th-date" data-thdi="${i}" value="${esc(d || DEFAULT_GRADE_DATES[i])}" title="Click to edit training date"></th>`).join('');
+  const thLbl = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}><input type="text" class="ge-th-inp" data-thlbl="${key}" value="${esc(gradeColLabels[key] || DEFAULT_COL_LABELS[key])}"></th>`;
+  const dHeaders = gradeDates.map((d, i) => `<th><input type="text" class="ge-th-inp" data-thdi="${i}" value="${esc(d || DEFAULT_GRADE_DATES[i] || `S${i + 1}`)}" title="Click to edit training date"></th>`).join('');
   thead.innerHTML = `<tr>
-    <th>NR</th><th class="ge-sticky">NAMES</th><th>Designation</th><th>Gender</th><th>Course</th>
+    ${thLbl('nr')}${thLbl('name', 'ge-sticky')}${thLbl('designation')}${thLbl('gender')}${thLbl('course')}
     ${dHeaders}
-    <th>Att</th><th>Att Avg</th>
+    ${thLbl('att')}${thLbl('attAvg')}
     ${dHeaders}
-    <th>Dem Sum</th><th>Dem Avg</th><th>Midterm</th><th>Endterm</th><th>Exam Avg</th><th>Grade</th><th></th>
+    ${thLbl('demSum')}${thLbl('demAvg')}${thLbl('midterm')}${thLbl('endterm')}${thLbl('examAvg')}${thLbl('grade')}<th></th>
   </tr>`;
 
+  thead.querySelectorAll('[data-thlbl]').forEach(inp => {
+    inp.oninput = () => { gradeColLabels[inp.dataset.thlbl] = inp.value; };
+  });
   thead.querySelectorAll('[data-thdi]').forEach(inp => {
     inp.oninput = () => {
       const idx = +inp.dataset.thdi;
@@ -1213,7 +1226,7 @@ function renderGrades() {
 
   tbody.innerHTML = '';
   if (!gradeFiltered.length) {
-    tbody.innerHTML = `<tr><td colspan="29" style="padding:18px;color:var(--muted)">No cadet grade rows yet. Click <b>+ Add Cadet</b>, <b>Import Excel (.xlsx)</b>, or <button type="button" id="gSeedRosterBtn" style="padding:4px 10px;font-size:.8rem">Load Cadets from Database</button></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${14 + n * 2}" style="padding:18px;color:var(--muted)">No cadet grade rows yet. Click <b>+ Add Cadet</b>, <b>Import Excel (.xlsx)</b>, or <button type="button" id="gSeedRosterBtn" style="padding:4px 10px;font-size:.8rem">Load Cadets from Database</button></td></tr>`;
     if ($('gSeedRosterBtn')) $('gSeedRosterBtn').onclick = () => {
       if (!people.length) return toast('No cadets found in Database Roster yet.', false);
       gradeRows = people.map((p, idx) => normGradeRow({ nr: idx + 1, name: p.name, designation: p.platoon || '' }, idx));
@@ -1383,6 +1396,29 @@ if ($('gSem')) $('gSem').onchange = () => loadGrades($('gSem').value).catch(err 
 if ($('gLoad')) $('gLoad').onclick = () => loadGrades($('gSem').value).catch(err => toast(err.message, false));
 if ($('gSearch')) $('gSearch').oninput = () => renderGrades();
 if ($('gSyncQr')) $('gSyncQr').onclick = () => syncQrToGrades(false);
+if ($('gAddCol')) $('gAddCol').onclick = () => {
+  const nextNum = gradeDates.length + 1;
+  const today = new Date();
+  const defDate = `${today.getMonth() + 1}/${today.getDate()}/${String(today.getFullYear()).slice(-2)}`;
+  gradeDates.push(defDate);
+  gradeSessionTypes.push('Time-in & Time-out');
+  gradeRows.forEach(r => { r.attendance.push(false); r.demerit.push(1); });
+  renderGradeDates();
+  renderGrades();
+  toast(`Added Session ${nextNum} (${defDate}).`);
+};
+if ($('gRemCol')) $('gRemCol').onclick = () => {
+  if (gradeDates.length <= 1) return toast('At least 1 session column is required.', false);
+  gradeDates.pop();
+  gradeSessionTypes.pop();
+  gradeRows.forEach(r => {
+    if (r.attendance.length > gradeDates.length) r.attendance.pop();
+    if (r.demerit.length > gradeDates.length) r.demerit.pop();
+  });
+  renderGradeDates();
+  renderGrades();
+  toast(`Removed last session column (${gradeDates.length} remaining).`);
+};
 if ($('gAddRow')) $('gAddRow').onclick = () => {
   $('acName').value = ''; $('acDesig').value = ''; $('acGender').value = ''; $('acCourse').value = '';
   $('acFormWrap').hidden = false; $('acQrPreview').hidden = true;
@@ -1601,27 +1637,42 @@ function exportGradeWorkbook(sourceRows, isTemplate) {
     else if (v !== '' && v != null) ws[addr] = { t: t || (typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's'), v };
   };
 
+  const n = Math.max(1, gradeDates.length || 8);
+  const attStartC = 5;
+  const attCountC = attStartC + n;
+  const attAvgC = attCountC + 1;
+  const demStartC = attAvgC + 1;
+  const demSumC = demStartC + n;
+  const demAvgC = demSumC + 1;
+  const blankZ = demAvgC + 1;
+  const midC = blankZ + 1;
+  const endC = midC + 1;
+  const examAvgC = endC + 1;
+  const gradeC = examAvgC + 1;
+
+  const colL = (c) => XLSX.utils.encode_col(c);
+
   setCell(ws1, 'A1', `${semLabel} AY ${gradeAy}`, 's');
-  setCell(ws1, 'N1', 'ATTENDANCE', 's');
-  setCell(ws1, 'O1', 'Average', 's');
-  setCell(ws1, 'Y1', 'Average', 's');
-  setCell(ws1, 'AC1', 'Average', 's');
+  setCell(ws1, `${colL(attCountC)}1`, 'ATTENDANCE', 's');
+  setCell(ws1, `${colL(attAvgC)}1`, 'Average', 's');
+  setCell(ws1, `${colL(demAvgC)}1`, 'Average', 's');
+  setCell(ws1, `${colL(examAvgC)}1`, 'Average', 's');
 
-  setCell(ws1, 'F2', 'ATTENDANCE', 's');
-  setCell(ws1, 'P2', 'DEMERIT', 's');
-  setCell(ws1, 'AA2', 'EXAM', 's');
+  setCell(ws1, `${colL(attStartC)}2`, 'ATTENDANCE', 's');
+  setCell(ws1, `${colL(demStartC)}2`, 'DEMERIT', 's');
+  setCell(ws1, `${colL(midC)}2`, 'EXAM', 's');
 
-  ['NR','NAMES','Designation','GENDER','COURSE'].forEach((h, idx) => {
+  [gradeColLabels.nr, gradeColLabels.name, gradeColLabels.designation, gradeColLabels.gender, gradeColLabels.course].forEach((h, idx) => {
     setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: idx }), h, 's');
   });
-  for (let i = 0; i < 8; i++) {
-    const dStr = gradeDates[i] || DEFAULT_GRADE_DATES[i];
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: 5 + i }), dStr, 's');
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: 15 + i }), dStr, 's');
+  for (let i = 0; i < n; i++) {
+    const dStr = gradeDates[i] || DEFAULT_GRADE_DATES[i] || `S${i + 1}`;
+    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: attStartC + i }), dStr, 's');
+    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: demStartC + i }), dStr, 's');
   }
-  setCell(ws1, 'AA3', 'MID TERM', 's');
-  setCell(ws1, 'AB3', 'END TERM', 's');
-  setCell(ws1, 'AD3', 'GRADES', 's');
+  setCell(ws1, `${colL(midC)}3`, gradeColLabels.midterm, 's');
+  setCell(ws1, `${colL(endC)}3`, gradeColLabels.endterm, 's');
+  setCell(ws1, `${colL(gradeC)}3`, gradeColLabels.grade, 's');
 
   sourceRows.forEach((row, idx) => {
     const r = idx + 4;
@@ -1632,50 +1683,48 @@ function exportGradeWorkbook(sourceRows, isTemplate) {
     if (row.gender) setCell(ws1, `D${r}`, row.gender, 's');
     if (row.course) setCell(ws1, `E${r}`, row.course, 's');
 
-    for (let k = 0; k < 8; k++) {
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: 5 + k }), !!row.attendance[k], 'b');
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: 15 + k }), Number(row.demerit[k]) || 0, 'n');
+    for (let k = 0; k < n; k++) {
+      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), !!row.attendance[k], 'b');
+      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), Number(row.demerit[k]) || 0, 'n');
     }
-    setCell(ws1, `N${r}`, null, 'n', `COUNTIF(F${r}:M${r}, TRUE)`);
-    setCell(ws1, `O${r}`, null, 'n', `(N${r}/8)*0.3`);
-    setCell(ws1, `X${r}`, null, 'n', `SUM(P${r}:W${r})`);
-    setCell(ws1, `Y${r}`, null, 'n', `(X${r}/40)*0.3`);
-    if (row.midterm !== '' && row.midterm != null) setCell(ws1, `AA${r}`, Number(row.midterm), 'n');
-    if (row.endterm !== '' && row.endterm != null) setCell(ws1, `AB${r}`, Number(row.endterm), 'n');
-    setCell(ws1, `AC${r}`, null, 'n', `(AB${r}/50)*0.4`);
-    setCell(ws1, `AD${r}`, null, 'n', `ROUND((O${r} + Y${r} + AC${r}) * 100, 0)`);
+    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`);
+    setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`);
+    setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`);
+    setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`);
+    if (row.midterm !== '' && row.midterm != null) setCell(ws1, `${colL(midC)}${r}`, Number(row.midterm), 'n');
+    if (row.endterm !== '' && row.endterm != null) setCell(ws1, `${colL(endC)}${r}`, Number(row.endterm), 'n');
+    setCell(ws1, `${colL(examAvgC)}${r}`, null, 'n', `(${colL(endC)}${r}/50)*0.4`);
+    setCell(ws1, `${colL(gradeC)}${r}`, null, 'n', `ROUND((${colL(attAvgC)}${r} + ${colL(demAvgC)}${r} + ${colL(examAvgC)}${r}) * 100, 0)`);
   });
 
   const lastRow = 3 + sourceRows.length;
-  ws1['!ref'] = `A1:AD${lastRow}`;
+  ws1['!ref'] = `A1:${colL(gradeC)}${lastRow}`;
   ws1['!merges'] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 1 } },
-    { s: { r: 1, c: 5 }, e: { r: 1, c: 12 } },
-    { s: { r: 0, c: 13 }, e: { r: 2, c: 13 } },
-    { s: { r: 0, c: 14 }, e: { r: 2, c: 14 } },
-    { s: { r: 1, c: 15 }, e: { r: 1, c: 22 } },
-    { s: { r: 0, c: 23 }, e: { r: 2, c: 23 } },
-    { s: { r: 0, c: 24 }, e: { r: 2, c: 24 } },
-    { s: { r: 1, c: 26 }, e: { r: 1, c: 27 } },
-    { s: { r: 0, c: 28 }, e: { r: 2, c: 28 } }
+    { s: { r: 1, c: attStartC }, e: { r: 1, c: attStartC + n - 1 } },
+    { s: { r: 0, c: attCountC }, e: { r: 2, c: attCountC } },
+    { s: { r: 0, c: attAvgC }, e: { r: 2, c: attAvgC } },
+    { s: { r: 1, c: demStartC }, e: { r: 1, c: demStartC + n - 1 } },
+    { s: { r: 0, c: demSumC }, e: { r: 2, c: demSumC } },
+    { s: { r: 0, c: demAvgC }, e: { r: 2, c: demAvgC } },
+    { s: { r: 1, c: midC }, e: { r: 1, c: endC } },
+    { s: { r: 0, c: examAvgC }, e: { r: 2, c: examAvgC } }
   ];
   ws1['!views'] = [{ state: 'frozen', xSplit: 5, ySplit: 3 }];
   ws1['!cols'] = [{ wch: 5 }, { wch: 30 }, { wch: 12 }, { wch: 8 }, { wch: 14 }];
 
   const ws2 = {};
   setCell(ws2, 'A1', `CHMSURU MS1-AY${gradeAy.replace(/20(\d{2})/g, '$1')} MIDTERM ATTENDANCE & DEMERIT SUMMARY (${semLabel})`, 's');
-  setCell(ws2, 'A2', `Automated cross-match of ${sourceRows.length} Talisay cadets across 8 training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)`, 's');
+  setCell(ws2, 'A2', `Automated cross-match of ${sourceRows.length} Talisay cadets across ${n} training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)`, 's');
   ['Training Date','Session Type','Total Cadets','Present Count','Attendance Rate','Perfect (5)','No Log-out (4)','Late (3)','Absent (1)','Avg Score'].forEach((h, idx) => {
     setCell(ws2, XLSX.utils.encode_cell({ r: 3, c: idx }), h, 's');
   });
 
-  const attCols = ['F','G','H','I','J','K','L','M'];
-  const demCols = ['P','Q','R','S','T','U','V','W'];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < n; i++) {
     const r = 5 + i;
-    const ac = attCols[i], dc = demCols[i];
-    setCell(ws2, `A${r}`, gradeDates[i] || DEFAULT_GRADE_DATES[i], 's');
-    setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i], 's');
+    const ac = colL(attStartC + i), dc = colL(demStartC + i);
+    setCell(ws2, `A${r}`, gradeDates[i] || DEFAULT_GRADE_DATES[i] || `S${i + 1}`, 's');
+    setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's');
     setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`);
     setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`);
     setCell(ws2, `E${r}`, null, 'n', `D${r}/C${r}`);
@@ -1685,17 +1734,18 @@ function exportGradeWorkbook(sourceRows, isTemplate) {
     setCell(ws2, `I${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 1)`);
     setCell(ws2, `J${r}`, null, 'n', `AVERAGE('TALISAY (Cadets)'!${dc}4:${dc}${lastRow})`);
   }
-  const ovRow = 13;
+  const ovRow = 5 + n;
+  const endSumR = 4 + n;
   setCell(ws2, `A${ovRow}`, 'OVERALL / AVERAGE', 's');
-  setCell(ws2, `B${ovRow}`, 'All 8 Training Days', 's');
-  setCell(ws2, `C${ovRow}`, null, 'n', 'AVERAGE(C5:C12)');
-  setCell(ws2, `D${ovRow}`, null, 'n', 'AVERAGE(D5:D12)');
-  setCell(ws2, `E${ovRow}`, null, 'n', 'AVERAGE(E5:E12)');
-  setCell(ws2, `F${ovRow}`, null, 'n', 'SUM(F5:F12)');
-  setCell(ws2, `G${ovRow}`, null, 'n', 'SUM(G5:G12)');
-  setCell(ws2, `H${ovRow}`, null, 'n', 'SUM(H5:H12)');
-  setCell(ws2, `I${ovRow}`, null, 'n', 'SUM(I5:I12)');
-  setCell(ws2, `J${ovRow}`, null, 'n', 'AVERAGE(J5:J12)');
+  setCell(ws2, `B${ovRow}`, `All ${n} Training Days`, 's');
+  setCell(ws2, `C${ovRow}`, null, 'n', `AVERAGE(C5:C${endSumR})`);
+  setCell(ws2, `D${ovRow}`, null, 'n', `AVERAGE(D5:D${endSumR})`);
+  setCell(ws2, `E${ovRow}`, null, 'n', `AVERAGE(E5:E${endSumR})`);
+  setCell(ws2, `F${ovRow}`, null, 'n', `SUM(F5:F${endSumR})`);
+  setCell(ws2, `G${ovRow}`, null, 'n', `SUM(G5:G${endSumR})`);
+  setCell(ws2, `H${ovRow}`, null, 'n', `SUM(H5:H${endSumR})`);
+  setCell(ws2, `I${ovRow}`, null, 'n', `SUM(I5:I${endSumR})`);
+  setCell(ws2, `J${ovRow}`, null, 'n', `AVERAGE(J5:J${endSumR})`);
   ws2['!ref'] = `A1:J${ovRow}`;
   ws2['!cols'] = [{ wch: 16 }, { wch: 22 }, { wch: 13 }, { wch: 14 }, { wch: 15 }, { wch: 11 }, { wch: 14 }, { wch: 10 }, { wch: 11 }, { wch: 11 }];
 
