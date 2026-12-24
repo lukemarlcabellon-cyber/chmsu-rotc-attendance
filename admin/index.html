@@ -656,8 +656,7 @@ function allPlatoonOptions(extra) {
   return [''].concat(Array.from(s).filter(Boolean).sort());
 }
 function syncPlatoonsFromGrades() {
-  if (!gradeRows.length) return;
-  if (!sitePlatoons.length) {
+  if (!sitePlatoons.length && gradeRows.length) {
     const byDesig = new Map();
     gradeRows.forEach((g) => {
       const d = (g.designation || '').trim();
@@ -674,6 +673,11 @@ function syncPlatoonsFromGrades() {
   }
   if (!people.length) return;
   const byName = new Map();
+  sitePlatoons.forEach((pl) => {
+    if (pl.name && Array.isArray(pl.members)) {
+      pl.members.forEach((m) => { if (m) byName.set(String(m).trim().toLowerCase(), pl.name.trim()); });
+    }
+  });
   gradeRows.forEach((g) => {
     if (g.name && g.designation) byName.set(g.name.trim().toLowerCase(), g.designation.trim());
   });
@@ -1120,8 +1124,14 @@ async function enterAdmin(session) {
     $('login').hidden = true; $('app').hidden = false;
     setPeople(d.people || [], !!d.supabaseConfigured);
     loadAttendance().catch(() => {});
-    loadSiteData().catch(() => {});
-    loadGrades(gradeSem).catch(() => {});
+    loadSiteData().then(() => syncPlatoonsFromGrades()).catch(() => {});
+    renderGradeDates();
+    renderGrades();
+    loadGrades(gradeSem).catch((err) => {
+      renderGradeDates();
+      renderGrades();
+      if (err && err.message) toast('Grades load note: ' + err.message, false);
+    });
   } catch (e) {
     showLoginErr(e.message);
   } finally {
@@ -1442,20 +1452,36 @@ function showGeneratedQrModal(id, name, desig) {
 async function loadGrades(sem) {
   gradeSem = sem === '2nd' ? '2nd' : '1st';
   if ($('gSem')) $('gSem').value = gradeSem;
-  const d = await api('admin_get_grades', { semester: gradeSem });
+  const defaultDates = gradeSem === '2nd' ? ['', '', '', '', '', '', '', ''] : DEFAULT_GRADE_DATES;
+  let d = null;
+  try {
+    d = await api('admin_get_grades', { semester: gradeSem });
+  } catch (err) {
+    gradeDates = defaultDates.slice();
+    gradeSessionTypes = DEFAULT_SESSION_TYPES.slice();
+    renderGradeDates();
+    renderGrades();
+    throw err;
+  }
+  if (!d || d.success === false) {
+    gradeDates = defaultDates.slice();
+    gradeSessionTypes = DEFAULT_SESSION_TYPES.slice();
+    renderGradeDates();
+    renderGrades();
+    throw new Error((d && d.message) || 'Could not load grades from Database');
+  }
   const cfg = d.config || {};
   gradeAy = cfg.ay || '2026-2027';
   if ($('gAy')) $('gAy').value = gradeAy;
-  const defaultDates = gradeSem === '2nd' ? ['', '', '', '', '', '', '', ''] : DEFAULT_GRADE_DATES;
   gradeDates = (Array.isArray(cfg.dates) && cfg.dates.length ? cfg.dates : defaultDates).map(formatExcelDate);
-  if (gradeSem === '2nd' && gradeDates.every(d => !String(d || '').trim())) {
+  if (gradeSem === '2nd' && gradeDates.every(dt => !String(dt || '').trim())) {
     getScannedDatesForSem('2nd').forEach((sd, idx) => { if (idx < gradeDates.length) gradeDates[idx] = sd; });
   }
   gradeSessionTypes = Array.isArray(cfg.session_types) && cfg.session_types.length === 8 ? cfg.session_types.slice() : DEFAULT_SESSION_TYPES.slice();
   let rawRows = d.rows || [];
   let seededFrom1st = false;
   if (!rawRows.length && gradeSem === '2nd') {
-    const d1 = await api('admin_get_grades', { semester: '1st' });
+    const d1 = await api('admin_get_grades', { semester: '1st' }).catch(() => null);
     if (d1 && Array.isArray(d1.rows) && d1.rows.length) {
       rawRows = d1.rows.map((r, i) => ({
         nr: r.nr || i + 1,

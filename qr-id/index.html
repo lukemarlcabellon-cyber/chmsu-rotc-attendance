@@ -79,7 +79,7 @@
   #list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
   #list button { width:100%; text-align:left; padding:15px 16px; min-height:54px; font:700 1.02rem Bitter, Georgia, serif; color:#fff; cursor:pointer;
                  background:rgba(255,255,255,.08); border:2px solid var(--line); border-radius:12px; display:flex; justify-content:space-between; gap:10px; }
-  #list button::after { content:"â€º"; color:var(--gold); font-size:1.3rem; line-height:1; }
+  #list button::after { content:"\203A"; color:var(--gold); font-size:1.3rem; line-height:1; }
   #list button:hover, #list button:focus-visible { border-color:var(--gold); background:rgba(246,201,69,.14); outline:none; }
   #list button.on { border-color:var(--gold); background:var(--gold); color:var(--ink); }
   #list button.on::after { color:var(--ink); }
@@ -148,7 +148,7 @@
   .faq summary { font-weight:700; cursor:pointer; color:#fff; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:10px; }
   .faq summary::-webkit-details-marker { display:none; }
   .faq summary::after { content:"+"; color:var(--gold); font-size:1.25rem; line-height:1; }
-  .faq details[open] summary::after { content:"âˆ’"; }
+  .faq details[open] summary::after { content:"\2212"; }
   .faq details p { margin:10px 0 0; color:var(--muted); font-size:.92rem; }
 
   footer { text-align:center; color:var(--muted); font-size:.82rem; margin-top:52px; padding-top:22px; border-top:1px solid var(--line); }
@@ -281,7 +281,7 @@
   </section>
 
   <footer>
-    <div><b>CHMSU ROTC Unit</b> Â· Talisay City, Negros Occidental</div>
+    <div><b>CHMSU ROTC Unit</b> &middot; Talisay City, Negros Occidental</div>
     <div class="f-links">
       <a href="/">Home</a>
       <a href="/qr-id/">QR ID</a>
