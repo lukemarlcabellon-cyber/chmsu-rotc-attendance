@@ -386,6 +386,9 @@ function handleAdmin_(body) {
       case 'admin_attendance':    return adminAttendance_(body);
       case 'admin_att_edit':      return adminAttEdit_(body);
       case 'admin_sync_supabase': return adminSyncSupabase_();
+      case 'admin_get_site_data': return adminGetSiteData_();
+      case 'admin_save_platoons': return adminSavePlatoons_(body);
+      case 'admin_save_org':      return adminSaveOrg_(body);
       default: return { success: false, code: 'BAD_ACTION', message: 'Unknown action: ' + body.action };
     }
   } finally {
@@ -753,6 +756,72 @@ function adminSyncSupabase_() {
   return { success: true, code: 'OK', cadetsSynced: cCount, attendanceSynced: aCount };
 }
 
+function supabaseRequest_(cfg, method, path, payload, extraHeaders) {
+  const hdrs = Object.assign({ apikey: cfg.key }, extraHeaders || {});
+  if (!/^sb_/.test(cfg.key)) hdrs.Authorization = 'Bearer ' + cfg.key;
+  const opts = { method: method, contentType: 'application/json', headers: hdrs, muteHttpExceptions: true };
+  if (payload !== undefined) opts.payload = JSON.stringify(payload);
+  const res = UrlFetchApp.fetch(cfg.url + path, opts);
+  if (res.getResponseCode() >= 300) {
+    throw new Error('Supabase error (' + res.getResponseCode() + '): ' + res.getContentText());
+  }
+  const txt = res.getContentText();
+  return txt ? JSON.parse(txt) : null;
+}
+
+function adminGetSiteData_() {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const platoons = supabaseRequest_(cfg, 'get', '/rest/v1/platoons?select=*&order=sort_order.asc,id.asc') || [];
+  const orgNodes = supabaseRequest_(cfg, 'get', '/rest/v1/org_nodes?select=*&order=sort_order.asc,id.asc') || [];
+  return { success: true, code: 'OK', platoons: platoons, orgNodes: orgNodes };
+}
+
+function adminSavePlatoons_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const list = Array.isArray(body.platoons) ? body.platoons : [];
+  supabaseRequest_(cfg, 'delete', '/rest/v1/platoons?id=gt.0', undefined, { Prefer: 'return=minimal' });
+  const rows = list.map(function (p, i) {
+    return {
+      company: cleanName_(p.company || 'Alpha').slice(0, 40) || 'Alpha',
+      name: cleanName_(p.name || 'Platoon').slice(0, 80) || 'Platoon',
+      leader: cleanName_(p.leader || '').slice(0, 80),
+      area: cleanName_(p.area || '').slice(0, 80),
+      members: Array.isArray(p.members) ? p.members.map(cleanName_).filter(Boolean) : [],
+      sort_order: i + 1
+    };
+  });
+  if (rows.length) {
+    supabaseRequest_(cfg, 'post', '/rest/v1/platoons', rows, { Prefer: 'return=minimal' });
+  }
+  return { success: true, code: 'OK', saved: rows.length };
+}
+
+function adminSaveOrg_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const list = Array.isArray(body.orgNodes) ? body.orgNodes : [];
+  supabaseRequest_(cfg, 'delete', '/rest/v1/org_nodes?id=gt.0', undefined, { Prefer: 'return=minimal' });
+  const rows = list.map(function (o, i) {
+    const photo = String(o.photo_url || '').trim();
+    const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo)) ? photo : '';
+    return {
+      chart: o.chart === 'corps' ? 'corps' : 'instructors',
+      tier: o.tier === 'top' ? 'top' : 'staff',
+      role: cleanName_(o.role || '').slice(0, 80),
+      name: cleanName_(o.name || '').slice(0, 80),
+      sub: cleanName_(o.sub || '').slice(0, 80),
+      photo_url: safePhoto,
+      sort_order: i + 1
+    };
+  }).filter(function (r) { return r.role || r.name; });
+  if (rows.length) {
+    supabaseRequest_(cfg, 'post', '/rest/v1/org_nodes', rows, { Prefer: 'return=minimal' });
+  }
+  return { success: true, code: 'OK', saved: rows.length };
+}
+
 /** QR image in column C that always follows the cadet NAME in column B of the same row. */
 function qrFormula_(row) {
   return '=IMAGE("https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=10&data="&ENCODEURL(B' + row + '),4,' + ADMIN.QR_PX + ',' + ADMIN.QR_PX + ')';
@@ -771,4 +840,8 @@ function testScan() {
 }
 function testTimeOut() {
   Logger.log(JSON.stringify(recordScan_('2024-0001', 'OUT'), null, 2));
+}
+/** Run once from the Apps Script editor to authorize UrlFetchApp and test Supabase sync. */
+function syncSupabase() {
+  Logger.log(JSON.stringify(adminSyncSupabase_(), null, 2));
 }

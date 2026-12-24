@@ -28,3 +28,47 @@ create index if not exists idx_attendance_cadet on public.attendance (cadet_id);
 -- Lock down direct public access; Apps Script uses the service_role key
 alter table public.cadets enable row level security;
 alter table public.attendance enable row level security;
+
+-- Grant explicit privileges to service_role
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.cadets to service_role;
+grant select, insert, update, delete on public.attendance to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+-- Public Unit Website tables (Platoons Transparency + Organizational Charts)
+create table if not exists public.platoons (
+  id bigserial primary key,
+  company text not null default 'Alpha',
+  name text not null,
+  leader text not null default '',
+  area text not null default '',
+  members jsonb not null default '[]'::jsonb,
+  sort_order int not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.org_nodes (
+  id bigserial primary key,
+  chart text not null default 'instructors', -- 'instructors' | 'corps'
+  tier text not null default 'staff',        -- 'top' | 'staff'
+  role text not null,
+  name text not null,
+  sub text not null default '',
+  photo_url text not null default '',
+  sort_order int not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.platoons enable row level security;
+alter table public.org_nodes enable row level security;
+
+-- Public can READ platoons & org_nodes; only service_role (Apps Script) can write
+drop policy if exists "Public read platoons" on public.platoons;
+create policy "Public read platoons" on public.platoons for select to anon, authenticated using (true);
+
+drop policy if exists "Public read org_nodes" on public.org_nodes;
+create policy "Public read org_nodes" on public.org_nodes for select to anon, authenticated using (true);
+
+grant select on public.platoons, public.org_nodes to anon, authenticated;
+grant select, insert, update, delete on public.platoons, public.org_nodes to service_role;
+grant usage, select on all sequences in schema public to service_role;

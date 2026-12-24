@@ -74,6 +74,11 @@ select:focus,input[type=date]:focus{border-color:var(--gold);outline:0}
 .modal-card h2{margin-bottom:12px}
 .fg{margin-bottom:10px}
 .fg label{display:block;font-size:.84rem;color:var(--muted);margin-bottom:4px}
+.ed-card{background:rgba(0,0,0,.25);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.ed-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:8px}
+.ed-photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.ed-photo img{width:54px;height:54px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);background:rgba(0,0,0,.3)}
+.ed-photo input[type=file]{font-size:.82rem;color:var(--muted);max-width:220px}
 #printReport{display:none}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:12px 18px;border-radius:var(--r);background:var(--in);color:#fff;max-width:92vw;display:none;z-index:9;box-shadow:0 8px 24px rgba(0,0,0,.5);border:2px solid #fff}
 #toast.warn{background:var(--warn)}#toast.err{background:var(--err)}
@@ -125,6 +130,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
       <button type="button" class="on" data-tab="dash">Dashboard</button>
       <button type="button" data-tab="att">Attendance &amp; Grades</button>
       <button type="button" data-tab="roster">Roster &amp; Platoons</button>
+      <button type="button" data-tab="site">Unit Site (Platoons &amp; Org)</button>
       <button type="button" data-tab="hybrid">Hybrid &amp; Sync</button>
     </div>
 
@@ -237,6 +243,33 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
       </div>
     </div>
 
+    <!-- ===== TAB: UNIT SITE (PLATOONS & ORG CHARTS) ===== -->
+    <div id="tab-site" class="tab-pane" hidden>
+      <div class="panel">
+        <div class="top" style="margin-bottom:10px">
+          <h2>Designated Platoons (Public Page)</h2>
+          <div class="btns">
+            <button type="button" id="btnAddPlatoon">+ Add Platoon</button>
+            <button type="button" id="btnSavePlatoons" class="primary">Save Platoons to Supabase</button>
+          </div>
+        </div>
+        <p class="hint" style="margin:0 0 12px">Changes saved here appear immediately on the public <b>/platoons/</b> page.</p>
+        <div id="plEdList"></div>
+      </div>
+
+      <div class="panel">
+        <div class="top" style="margin-bottom:10px">
+          <h2>Organizational Charts (with Photo Import)</h2>
+          <div class="btns">
+            <button type="button" id="btnAddOrg">+ Add Position</button>
+            <button type="button" id="btnSaveOrg" class="primary">Save Org Charts to Supabase</button>
+          </div>
+        </div>
+        <p class="hint" style="margin:0 0 12px">Upload photos (auto-resized for fast loading) and edit positions for <b>/org-charts/</b>.</p>
+        <div id="orgEdList"></div>
+      </div>
+    </div>
+
     <!-- ===== TAB: HYBRID & SYNC ===== -->
     <div id="tab-hybrid" class="tab-pane" hidden>
       <div class="panel">
@@ -302,6 +335,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 let adminKey = '', people = [], byId = new Map(), rows = [], sel = new Set(), shown = PAGE, working = false, toastT, flashT;
 let attRecords = [], attFiltered = [], todayDate = '', supaOk = false, editingRec = null;
+let sitePlatoons = [], siteOrg = [];
 const PLATOONS = ['', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'HQ'];
 
 // ---------- Feedback: toast + page flash, same colour language as the scanner ----------
@@ -694,6 +728,129 @@ $('btnSupaSync').onclick = () => run(async () => {
   notify('Synced ' + d.cadetsSynced + ' cadets and ' + d.attendanceSynced + ' attendance rows to Supabase.');
 });
 
+// ---------- Unit Site Editor (Platoons & Org Charts with Photo Import) ----------
+async function loadSiteData() {
+  const d = await api('admin_get_site_data');
+  if (!d.success) return;
+  sitePlatoons = Array.isArray(d.platoons) ? d.platoons : [];
+  siteOrg = Array.isArray(d.orgNodes) ? d.orgNodes : [];
+  if (!sitePlatoons.length) {
+    sitePlatoons = [{ company: 'Alpha', name: '1st Platoon (Alpha)', leader: 'C/1LT [Sample]', area: 'North Quadrangle', members: ['Sample Cadet 1', 'Sample Cadet 2'] }];
+  }
+  if (!siteOrg.length) {
+    siteOrg = [
+      { chart: 'instructors', tier: 'top', role: 'Commandant', name: 'MAJ [Commandant Name] PA', sub: 'CHMSU ROTC Unit', photo_url: '' },
+      { chart: 'corps', tier: 'top', role: 'Corps Commander', name: 'C/COL [Corps Commander]', sub: 'CHMSU Hard Corps Society', photo_url: '' }
+    ];
+  }
+  renderSiteEditors();
+}
+function renderSiteEditors() {
+  $('plEdList').innerHTML = sitePlatoons.map((p, i) =>
+    '<div class="ed-card" data-pi="' + i + '">' +
+      '<div class="ed-grid">' +
+        '<div><label class="hint">Company</label><input type="text" class="pl-co" value="' + esc(p.company || '') + '" placeholder="Alpha"></div>' +
+        '<div><label class="hint">Platoon Name</label><input type="text" class="pl-nm" value="' + esc(p.name || '') + '" placeholder="1st Platoon"></div>' +
+        '<div><label class="hint">Leader</label><input type="text" class="pl-ld" value="' + esc(p.leader || '') + '" placeholder="C/1LT ..."></div>' +
+        '<div><label class="hint">Formation Area</label><input type="text" class="pl-ar" value="' + esc(p.area || '') + '" placeholder="North Quadrangle"></div>' +
+      '</div>' +
+      '<label class="hint">Cadets (one per line)</label>' +
+      '<textarea class="pl-mem" style="min-height:74px;margin-top:4px">' + esc((Array.isArray(p.members) ? p.members : []).join('\n')) + '</textarea>' +
+      '<div class="row" style="justify-content:flex-end"><button type="button" class="danger pl-del">Remove Platoon</button></div>' +
+    '</div>'
+  ).join('');
+
+  $('orgEdList').innerHTML = siteOrg.map((o, i) =>
+    '<div class="ed-card" data-oi="' + i + '">' +
+      '<div class="ed-grid">' +
+        '<div><label class="hint">Chart</label><select class="og-ch" style="width:100%"><option value="instructors"' + (o.chart !== 'corps' ? ' selected' : '') + '>Instructors</option><option value="corps"' + (o.chart === 'corps' ? ' selected' : '') + '>Corps of Cadets</option></select></div>' +
+        '<div><label class="hint">Tier</label><select class="og-tr" style="width:100%"><option value="top"' + (o.tier === 'top' ? ' selected' : '') + '>Top / Command</option><option value="staff"' + (o.tier !== 'top' ? ' selected' : '') + '>Staff / Officer</option></select></div>' +
+        '<div><label class="hint">Role / Position</label><input type="text" class="og-rl" value="' + esc(o.role || '') + '" placeholder="Commandant"></div>' +
+        '<div><label class="hint">Name &amp; Rank</label><input type="text" class="og-nm" value="' + esc(o.name || '') + '" placeholder="MAJ ..."></div>' +
+        '<div><label class="hint">Subtitle / Unit</label><input type="text" class="og-sb" value="' + esc(o.sub || '') + '" placeholder="CHMSU ROTC Unit"></div>' +
+      '</div>' +
+      '<div class="ed-photo">' +
+        (o.photo_url ? '<img src="' + esc(o.photo_url) + '" alt="Photo">' : '<img src="" alt="No photo" style="opacity:.25">') +
+        '<input type="file" class="og-file" accept="image/*" aria-label="Import photo">' +
+        '<button type="button" class="og-clr">Clear Photo</button>' +
+        '<button type="button" class="danger og-del" style="margin-left:auto">Remove</button>' +
+      '</div>' +
+    '</div>'
+  ).join('');
+}
+function readSiteEditors() {
+  sitePlatoons = Array.from($('plEdList').querySelectorAll('.ed-card')).map((c) => ({
+    company: c.querySelector('.pl-co').value.trim(),
+    name: c.querySelector('.pl-nm').value.trim(),
+    leader: c.querySelector('.pl-ld').value.trim(),
+    area: c.querySelector('.pl-ar').value.trim(),
+    members: c.querySelector('.pl-mem').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+  }));
+  siteOrg = Array.from($('orgEdList').querySelectorAll('.ed-card')).map((c, idx) => ({
+    chart: c.querySelector('.og-ch').value,
+    tier: c.querySelector('.og-tr').value,
+    role: c.querySelector('.og-rl').value.trim(),
+    name: c.querySelector('.og-nm').value.trim(),
+    sub: c.querySelector('.og-sb').value.trim(),
+    photo_url: (siteOrg[idx] && siteOrg[idx].photo_url) || ''
+  }));
+}
+function resizePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const size = 160, canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const s = Math.min(img.width, img.height);
+      const sx = (img.width - s) / 2, sy = (img.height - s) / 2;
+      ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read image')); };
+    img.src = url;
+  });
+}
+$('btnAddPlatoon').onclick = () => { readSiteEditors(); sitePlatoons.push({ company: 'Alpha', name: 'New Platoon', leader: '', area: '', members: [] }); renderSiteEditors(); };
+$('plEdList').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('pl-del')) return;
+  readSiteEditors(); sitePlatoons.splice(Number(e.target.closest('.ed-card').dataset.pi), 1); renderSiteEditors();
+});
+$('btnSavePlatoons').onclick = () => {
+  readSiteEditors();
+  run(async () => {
+    const d = await api('admin_save_platoons', { platoons: sitePlatoons });
+    if (!d.success) throw new Error(d.message || 'Could not save platoons');
+    notify('Saved ' + d.saved + ' platoon(s) to Supabase! Live on /platoons/.');
+  });
+};
+$('btnAddOrg').onclick = () => { readSiteEditors(); siteOrg.push({ chart: 'corps', tier: 'staff', role: 'Officer', name: '', sub: '', photo_url: '' }); renderSiteEditors(); };
+$('orgEdList').addEventListener('click', (e) => {
+  const card = e.target.closest('.ed-card'); if (!card) return;
+  const i = Number(card.dataset.oi);
+  if (e.target.classList.contains('og-del')) { readSiteEditors(); siteOrg.splice(i, 1); renderSiteEditors(); }
+  else if (e.target.classList.contains('og-clr')) { readSiteEditors(); siteOrg[i].photo_url = ''; renderSiteEditors(); }
+});
+$('orgEdList').addEventListener('change', async (e) => {
+  if (!e.target.classList.contains('og-file') || !e.target.files[0]) return;
+  const i = Number(e.target.closest('.ed-card').dataset.oi);
+  try {
+    readSiteEditors();
+    siteOrg[i].photo_url = await resizePhoto(e.target.files[0]);
+    renderSiteEditors();
+    notify('Photo imported! Click "Save Org Charts to Supabase" to publish.');
+  } catch (err) { notify(err.message, 'err'); }
+});
+$('btnSaveOrg').onclick = () => {
+  readSiteEditors();
+  run(async () => {
+    const d = await api('admin_save_org', { orgNodes: siteOrg });
+    if (!d.success) throw new Error(d.message || 'Could not save org charts');
+    notify('Saved ' + d.saved + ' position(s) to Supabase! Live on /org-charts/.');
+  });
+};
+
 // ---------- Login ----------
 async function login(key, silent) {
   if (working) return; working = true; adminKey = key; $('btnLogin').disabled = true;
@@ -703,6 +860,7 @@ async function login(key, silent) {
     try { sessionStorage.setItem('adminKey', key); } catch (_) {}   // cleared when the tab closes
     $('login').hidden = true; $('app').hidden = false; setPeople(d.people || [], !!d.supabaseConfigured);
     loadAttendance().catch(() => {});
+    loadSiteData().catch(() => {});
   } catch (e) { if (!silent) notify(e.message, 'err'); }
   finally { working = false; $('btnLogin').disabled = false; }
 }
