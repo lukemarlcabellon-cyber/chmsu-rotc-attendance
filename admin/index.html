@@ -1299,7 +1299,7 @@ function normGradeRow(r, idx) {
     designation: String(r.designation || '').trim(),
     gender: String(r.gender || '').trim(),
     course: String(r.course || '').trim(),
-    attendance: att.map(v => v === true || String(v).toUpperCase() === 'TRUE' || v === 1),
+    attendance: att.map(v => v === true || String(v).toUpperCase() === 'TRUE' || v === 1 || String(v).trim() === '☑' || String(v).trim() === '✓'),
     demerit: dem.map(v => { const num = Number(v); return isFinite(num) && num > 0 ? num : 1; }),
     midterm: r.midterm === '' || r.midterm == null ? '' : Number(r.midterm),
     endterm: r.endterm === '' || r.endterm == null ? '' : Number(r.endterm)
@@ -1653,28 +1653,44 @@ async function loadGrades(sem) {
   gradeSessionTypes = Array.isArray(cfg.session_types) && cfg.session_types.length === 8 ? cfg.session_types.slice() : DEFAULT_SESSION_TYPES.slice();
   let rawRows = d.rows || [];
   let seededFrom1st = false;
-  if (!rawRows.length && gradeSem === '2nd') {
+  let syncedProfileFrom1st = false;
+  const needsProfileSync = gradeSem === '2nd' && (!rawRows.length || rawRows.some(r => !String(r.gender || '').trim() || !String(r.course || '').trim()));
+  if (needsProfileSync) {
     const d1 = await api('admin_get_grades', { semester: '1st' }).catch(() => null);
     if (d1 && Array.isArray(d1.rows) && d1.rows.length) {
-      rawRows = d1.rows.map((r, i) => ({
-        nr: r.nr || i + 1,
-        name: r.name,
-        designation: r.designation,
-        gender: r.gender,
-        course: r.course,
-        attendance: [false,false,false,false,false,false,false,false],
-        demerit: [1,1,1,1,1,1,1,1],
-        midterm: '',
-        endterm: ''
-      }));
-      seededFrom1st = true;
+      if (!rawRows.length) {
+        rawRows = d1.rows.map((r, i) => ({
+          nr: r.nr || i + 1,
+          name: r.name,
+          designation: r.designation,
+          gender: r.gender,
+          course: r.course,
+          attendance: [false,false,false,false,false,false,false,false],
+          demerit: [1,1,1,1,1,1,1,1],
+          midterm: '',
+          endterm: ''
+        }));
+        seededFrom1st = true;
+      } else {
+        const byName1 = new Map(d1.rows.map(r => [String(r.name || '').trim().toLowerCase(), r]));
+        rawRows = rawRows.map(r => {
+          const m = byName1.get(String(r.name || '').trim().toLowerCase());
+          if (!m) return r;
+          const nextGender = String(r.gender || '').trim() || String(m.gender || '').trim();
+          const nextCourse = String(r.course || '').trim() || String(m.course || '').trim();
+          const nextDesig = String(r.designation || '').trim() || String(m.designation || '').trim();
+          if (nextGender !== String(r.gender || '').trim() || nextCourse !== String(r.course || '').trim()) syncedProfileFrom1st = true;
+          return { ...r, gender: nextGender, course: nextCourse, designation: nextDesig };
+        });
+      }
     }
   }
   gradeRows = rawRows.map((r, i) => normGradeRow(r, i));
   renderGradeDates();
   renderGrades();
   syncPlatoonsFromGrades();
-  if (seededFrom1st) toast('Loaded cadet names from 1st Sem for 2nd Sem (independent & ready to edit/save).');
+  if (seededFrom1st) toast('Loaded cadet names, gender & course from 1st Sem for 2nd Sem.');
+  else if (syncedProfileFrom1st) toast('Synced missing Gender & Course from 1st Sem!');
 }
 
 if ($('gSem')) $('gSem').onchange = () => loadGrades($('gSem').value).catch(err => toast(err.message, false));
@@ -1929,6 +1945,7 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   gradeAy = ($('gAy').value || '2026-2027').trim();
   const semLabel = gradeSem === '2nd' ? '2ND SEMESTER' : '1ST SEMESTER';
   const semShort = gradeSem === '2nd' ? '2ND_SEM' : '1ST_SEM';
+  const msLabel = gradeSem === '2nd' ? 'MS2' : 'MS1';
   const ws1 = {};
 
   const thinBorder = {
@@ -2024,11 +2041,16 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     setCell(ws1, `E${r}`, row.course || '', 's', null, dataStyle('center'));
 
     for (let k = 0; k < n; k++) {
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), !!row.attendance[k], 'b', null, dataStyle('center'));
+      const checked = !!row.attendance[k];
+      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), checked ? '☑' : '☐', 's', null, {
+        font: { name: 'Arial', sz: 11, color: { rgb: '000000' } },
+        border: thinBorder,
+        alignment: { horizontal: 'center', vertical: 'center' }
+      });
       const dVal = Number(row.demerit[k]) || 0;
       setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), dVal, 'n', null, dataStyle('center', { fill: demFill(dVal), numFmt: '0' }));
     }
-    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`, dataStyle('center', { numFmt: '0' }));
+    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, "☑")`, dataStyle('center', { numFmt: '0' }));
     setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`, dataStyle('center', { numFmt: '0.##' }));
     setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`, dataStyle('center', { numFmt: '0' }));
     setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`, dataStyle('center', { numFmt: '0.##' }));
@@ -2058,18 +2080,18 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     { s: { r: 0, c: examAvgC }, e: { r: 2, c: examAvgC } }
   ];
   ws1['!views'] = [{ state: 'frozen', xSplit: 5, ySplit: 3 }];
-  const cols1 = [{ wch: 5 }, { wch: 30 }, { wch: 14 }, { wch: 9 }, { wch: 14 }];
-  for (let i = 0; i < n; i++) cols1.push({ wch: 4.5 });
-  cols1.push({ wch: 5.5 }, { wch: 6.5 });
-  for (let i = 0; i < n; i++) cols1.push({ wch: 4.5 });
-  cols1.push({ wch: 5.5 }, { wch: 6.5 }, { wch: 4 }, { wch: 8 }, { wch: 8 }, { wch: 6.5 }, { wch: 9 });
+  const cols1 = [{ wch: 4.63 }, { wch: 37.63 }, { wch: 16.13 }, { wch: 10.63 }, { wch: 15 }];
+  for (let i = 0; i < n; i++) cols1.push({ wch: 3.5 });
+  cols1.push({ wch: 4.75 }, { wch: 3.63 });
+  for (let i = 0; i < n; i++) cols1.push({ wch: 3.13 });
+  cols1.push({ wch: 5 }, { wch: 3.88 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 3.5 }, { wch: 6.75 });
   ws1['!cols'] = cols1;
-  const rows1 = [{ hpt: 22 }, { hpt: 20 }, { hpt: 74 }];
-  for (let i = 0; i < sourceRows.length; i++) rows1.push({ hpt: 18 });
+  const rows1 = [{ hpt: 15.75 }, { hpt: 20.25 }, { hpt: 55.5 }];
+  for (let i = 0; i < sourceRows.length; i++) rows1.push({ hpt: 15.75 });
   ws1['!rows'] = rows1;
 
   const ws2 = {};
-  setCell(ws2, 'A1', `CHMSURU MS1-AY${gradeAy.replace(/20(\d{2})/g, '$1')} MIDTERM ATTENDANCE & DEMERIT SUMMARY (${semLabel})`, 's', null, {
+  setCell(ws2, 'A1', `CHMSURU ${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')} MIDTERM ATTENDANCE & DEMERIT SUMMARY (${semLabel})`, 's', null, {
     font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '1F4E78' } },
     alignment: { horizontal: 'left', vertical: 'center' }
   });
@@ -2094,7 +2116,7 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
     setCell(ws2, `A${r}`, datesUsed[i] || '', 's', null, dataStyle('center', { fill: zebra }));
     setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's', null, dataStyle('left', { fill: zebra }));
     setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
+    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, "☑")`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
     setCell(ws2, `E${r}`, null, 'n', `D${r}/C${r}`, dataStyle('center', { fill: zebra, numFmt: '0.0%' }));
     setCell(ws2, `F${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 5)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
     setCell(ws2, `G${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 4)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
@@ -2127,7 +2149,7 @@ function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
   XLSX.utils.book_append_sheet(wb, ws1, 'TALISAY (Cadets)');
   XLSX.utils.book_append_sheet(wb, ws2, 'Summary & Audit');
   const suffix = isTemplate ? `_TEMPLATE_${semShort}.xlsx` : `_ATTENDANCE_DEMERIT_GRADES_${semShort}.xlsx`;
-  XLSX.writeFile(wb, `CHMSURU_MS1-AY${gradeAy.replace(/20(\d{2})/g, '$1')}${suffix}`);
+  XLSX.writeFile(wb, `CHMSURU_${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')}${suffix}`);
   toast(isTemplate ? 'Downloaded Excel Template (Names & Attendance from Database)!' : 'Exported exact 2-sheet Excel workbook!');
 }
 </script>
