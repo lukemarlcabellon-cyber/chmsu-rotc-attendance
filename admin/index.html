@@ -295,7 +295,6 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
               <p class="hint" style="margin:3px 0 0">Manage cadets, QR IDs, platoons, attendance (30%), demerit (30%), and exams (40%) in one place.</p>
             </div>
             <div class="btns">
-              <button type="button" id="gAddRow" class="good">+ Add Cadet</button>
               <button type="button" id="gSave" class="primary">Save to Database</button>
             </div>
           </div>
@@ -338,15 +337,16 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
             </div>
           </div>
 
-          <details style="margin-bottom:10px">
-            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Bulk Add Cadets to Sheet &amp; Grades (Paste List)</summary>
+          <details style="margin-bottom:10px" open>
+            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Add Cadets (1 or Many &mdash; Roster, Grades, Database &amp; Google Sheet)</summary>
             <div style="margin-top:10px">
-              <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;2026-0100 | Carla Reyes | Alpha   (optional ID and Platoon)"></textarea>
+              <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;Ana Cruz | Alpha 1st&#10;2026-0100 | Carla Reyes | Bravo 1st   (optional ID and Platoon)"></textarea>
               <div id="preview" aria-live="polite"></div>
-              <div class="hint">Leave the ID out and it is generated automatically (e.g. <b id="idExample">2026-0001</b>). Optional 3rd column sets Platoon (e.g. <code>Ana Cruz | Alpha</code>).</div>
+              <div class="hint">Formats: <code>Name</code>, <code>Name | Platoon</code>, or <code>ID | Name | Platoon</code>. Leave ID out to auto-generate (e.g. <b id="idExample">2026-0001</b>).</div>
               <div class="row">
-                <button id="btnAdd" type="button" class="good">Add to Google Sheet</button>
+                <button id="btnAdd" type="button" class="good">Add Cadets</button>
               </div>
+              <div id="gAddSummary" class="hint" style="margin-top:8px;display:none"></div>
             </div>
           </details>
 
@@ -383,6 +383,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
             <button id="bClear" type="button">Clear</button>
           </div>
 
+          <div id="gMismatchNote" class="hint" style="margin:6px 0 8px;display:none;color:var(--gold)"></div>
           <div class="ge-wrap">
             <table class="ge-tbl" id="gTable">
               <thead id="gThead"></thead>
@@ -816,8 +817,15 @@ function bar() {
 // ---------- Add people: parse + validate BEFORE calling the backend ----------
 const cleanName = (s) => String(s).replace(/\s+/g, ' ').trim().replace(/^[=+\-@]+/, '').trim().slice(0, 80);  // same as the Apps Script
 function parseLines() {
-  const ids = new Set(people.map((p) => p.id.toLowerCase())), names = new Set(people.map((p) => p.name.toLowerCase()));
-  const allowDup = false, ok = [], bad = [];   // QR codes hold the name, so two people cannot share one
+  const ids = new Set(people.map((p) => p.id.toLowerCase()));
+  const names = new Set();
+  people.forEach((p) => { if (p.name) names.add(p.name.trim().toLowerCase()); });
+  gradeRows.forEach((g) => { if (g.name) names.add(g.name.trim().toLowerCase()); });
+
+  const validPlatoons = new Map();
+  allPlatoonOptions().filter(Boolean).forEach((pl) => validPlatoons.set(pl.trim().toLowerCase(), pl.trim()));
+
+  const ok = [], skipped = [], badPlatoons = [];
   $('names').value.split(/\r?\n/).forEach((raw, i) => {
     if (!raw.trim()) return;
     const parts = raw.trim().split(/[|\t]/).map((s) => s.trim());
@@ -828,38 +836,111 @@ function parseLines() {
       else { name = cleanName(parts[0]); platoon = cleanName(parts[1]).slice(0, 40); }
     } else { name = cleanName(parts[0]); }
     const at = 'Line ' + (i + 1) + ': ';
-    if (!name) return bad.push(at + 'empty name');
-    if (id && !ID_RE.test(id)) return bad.push(at + id + ' is not a valid ID (letters, numbers, - _ .)');
-    if (id && ids.has(id.toLowerCase())) return bad.push(at + 'ID ' + id + ' already exists');
-    if (!allowDup && names.has(name.toLowerCase())) return bad.push(at + name + ' is already listed');
-    if (id) ids.add(id.toLowerCase()); names.add(name.toLowerCase());
-    const obj = { name: name }; if (id) obj.id = id; if (platoon) obj.platoon = platoon;
+    if (!name) return skipped.push(at + 'empty name');
+    if (id && !ID_RE.test(id)) return skipped.push(at + id + ' is not a valid ID (letters, numbers, - _ .)');
+    if (id && ids.has(id.toLowerCase())) return skipped.push(at + 'Duplicate ID ' + id + ' (' + name + ')');
+    if (names.has(name.toLowerCase())) return skipped.push(at + 'Duplicate name: ' + name);
+    if (platoon) {
+      const canon = validPlatoons.get(platoon.toLowerCase());
+      if (!canon) return badPlatoons.push(at + 'Unrecognized platoon "' + platoon + '" for ' + name);
+      platoon = canon;
+    }
+    if (id) ids.add(id.toLowerCase());
+    names.add(name.toLowerCase());
+    const obj = { name: name };
+    if (id) obj.id = id;
+    if (platoon) obj.platoon = platoon;
     ok.push(obj);
   });
-  return { ok: ok, bad: bad };
+  return { ok, skipped, badPlatoons };
 }
 function parsePreview() {
-  const { ok, bad } = parseLines(), el = $('preview');
-  if (!ok.length && !bad.length) { el.textContent = ''; return; }
-  el.innerHTML = '<b>' + ok.length + '</b> ready to add' +
-    (bad.length ? ' &middot; <span class="bad">' + bad.length + ' will be skipped: ' + esc(bad.slice(0, 3).join(' | ')) + (bad.length > 3 ? ' ...' : '') + '</span>' : '');
+  const { ok, skipped, badPlatoons } = parseLines(), el = $('preview');
+  if (!ok.length && !skipped.length && !badPlatoons.length) { el.textContent = ''; return; }
+  const parts = ['<b>' + ok.length + '</b> ready to add'];
+  if (badPlatoons.length) {
+    parts.push('<span class="bad">' + badPlatoons.length + ' unrecognized platoon(s): ' + esc(badPlatoons.slice(0, 3).join(' | ')) + (badPlatoons.length > 3 ? ' ...' : '') + '</span>');
+  }
+  if (skipped.length) {
+    parts.push('<span class="bad">' + skipped.length + ' duplicate/invalid skipped: ' + esc(skipped.slice(0, 3).join(' | ')) + (skipped.length > 3 ? ' ...' : '') + '</span>');
+  }
+  el.innerHTML = parts.join(' &middot; ');
 }
 $('names').addEventListener('input', debounce(parsePreview, 250));
 
-function addPeople() {
-  const { ok, bad } = parseLines();
-  if (!ok.length) return notify(bad.length ? 'Nothing to add. ' + bad[0] : 'Type at least one name.', 'warn');
-  if (bad.length && !confirm(bad.length + ' line(s) will be skipped:\n\n' + bad.slice(0, 8).join('\n') + '\n\nAdd the other ' + ok.length + ' anyway?')) return;
-  run(async () => {
-    let added = 0; const skipped = [];
-    for (let i = 0; i < ok.length; i += BATCH) {
-      const d = await api('admin_add', { people: ok.slice(i, i + BATCH) });
-      if (!d.success) { notify((d.message || 'Add failed') + (added ? ' (' + added + ' were added first)' : ''), 'err'); break; }
-      added += d.added.length; (d.skipped || []).forEach((s) => skipped.push(s.name + ' (' + s.reason + ')'));
-      if (i + BATCH >= ok.length) $('names').value = '';
+async function addCadetsUnified() {
+  const { ok, skipped, badPlatoons } = parseLines();
+  const sumEl = $('gAddSummary');
+  if (badPlatoons.length) {
+    notify('Unrecognized platoon name(s) found. Fix them before saving:\n' + badPlatoons[0], 'err');
+    if (sumEl) {
+      sumEl.style.display = 'block';
+      sumEl.innerHTML = '<span class="bad"><b>Blocked (unrecognized platoons):</b> ' + esc(badPlatoons.join('; ')) + '</span>';
     }
-    if (added || skipped.length) notify('Added ' + added + ' ' + (added === 1 ? 'person' : 'people') + '.' + (skipped.length ? ' Skipped: ' + skipped.join('; ') : ''), skipped.length ? 'warn' : '');
-    await loadPeople();
+    return;
+  }
+  if (!ok.length) {
+    const msg = skipped.length ? 'Nothing to add. Skipped: ' + skipped.join('; ') : 'Type at least one cadet name.';
+    if (sumEl && skipped.length) {
+      sumEl.style.display = 'block';
+      sumEl.innerHTML = '<b>Added:</b> 0 &middot; <b>Skipped (' + skipped.length + '):</b> ' + esc(skipped.join('; ')) + ' &middot; <b>Failed:</b> 0';
+    }
+    return notify(msg, 'warn');
+  }
+  if (skipped.length && !confirm(skipped.length + ' duplicate/invalid line(s) will be skipped:\n\n' + skipped.slice(0, 8).join('\n') + '\n\nAdd the other ' + ok.length + ' cadet(s)?')) return;
+
+  run(async () => {
+    const addedList = [], skippedList = skipped.slice(), failedList = [];
+    let sheetErr = '';
+    const ayVal = ($('gAy') && $('gAy').value.trim()) || '2026-2027';
+    const sessCount = Math.max(1, gradeDates.length || 8);
+
+    for (let i = 0; i < ok.length; i += BATCH) {
+      const slice = ok.slice(i, i + BATCH);
+      const d = await api('admin_add_cadets', {
+        people: slice,
+        semester: gradeSem,
+        ay: ayVal,
+        sessionCount: sessCount
+      });
+      if (!d || !d.success) {
+        const msg = (d && d.message) || 'Add failed';
+        slice.forEach((p) => failedList.push(p.name + ' (' + msg + ')'));
+        if (d && Array.isArray(d.skipped)) d.skipped.forEach((s) => skippedList.push(s.name + ' (' + s.reason + ')'));
+        break;
+      }
+      (d.added || []).forEach((a) => addedList.push(a));
+      (d.skipped || []).forEach((s) => skippedList.push(s.name + ' (' + s.reason + ')'));
+      (d.failed || []).forEach((f) => failedList.push(f.name + ' (' + f.reason + ')'));
+      if (d.sheetError) sheetErr = d.sheetError;
+    }
+
+    if (addedList.length) {
+      $('names').value = '';
+      parsePreview();
+      await Promise.all([loadPeople(), loadGrades(gradeSem)]);
+      updatePlatoonFilter();
+    }
+
+    if (sumEl) {
+      sumEl.style.display = 'block';
+      sumEl.innerHTML =
+        '<b>Summary:</b> Added <b>' + addedList.length + '</b>' +
+        ' &middot; Skipped <b>' + skippedList.length + '</b>' +
+        ' &middot; Failed <b>' + failedList.length + '</b>' +
+        (addedList.length ? '<br><b>Added:</b> ' + esc(addedList.map((a) => a.id + ' ' + a.name + (a.platoon ? ' (' + a.platoon + ')' : '')).join(', ')) : '') +
+        (skippedList.length ? '<br><b>Skipped:</b> ' + esc(skippedList.join('; ')) : '') +
+        (failedList.length ? '<br><span class="bad"><b>Failed:</b> ' + esc(failedList.join('; ')) + '</span>' : '') +
+        (sheetErr ? '<br><span class="bad"><b>Google Sheet error (Database saved):</b> ' + esc(sheetErr) + ' &mdash; Click <b>Sync Sheet &amp; Database</b> to retry without duplicates.</span>' : '');
+    }
+
+    if (sheetErr) {
+      notify('Saved ' + addedList.length + ' cadet(s) to Database, but Google Sheet update failed: ' + sheetErr + '. Retry with "Sync Sheet & Database".', 'err');
+    } else if (failedList.length) {
+      notify('Added ' + addedList.length + ', skipped ' + skippedList.length + ', failed ' + failedList.length + '.', 'err');
+    } else {
+      notify('Added ' + addedList.length + ' cadet(s) to Database, Grades & Google Sheet.' + (skippedList.length ? ' Skipped ' + skippedList.length + ' duplicate(s).' : ''), skippedList.length ? 'warn' : '');
+    }
   });
 }
 
@@ -917,7 +998,7 @@ function printCards() {
 }
 window.addEventListener('afterprint', () => { $('printSheet').innerHTML = ''; });
 
-$('btnAdd').onclick = addPeople;
+$('btnAdd').onclick = addCadetsUnified;
 $('btnSync').onclick = () => run(async () => {
   notify('Syncing Google Sheet and Database...', 'warn');
   const d = await api('admin_sync');
@@ -1469,6 +1550,7 @@ function renderGrades() {
     });
   }
   $('gCountLabel').textContent = `${gradeFiltered.length} of ${gradeRows.length} cadets (${gradeSem === '2nd' ? '2nd Sem' : '1st Sem'} · ${n} sessions)`;
+  renderMismatchDiagnostic();
 
   const thLbl = (key, cls) => `<th${cls ? ` class="${cls}"` : ''}><input type="text" class="ge-th-inp" data-thlbl="${key}" value="${esc(gradeColLabels[key] || DEFAULT_COL_LABELS[key])}"></th>`;
   const dHeaders = gradeDates.map((d, i) => `<th><input type="text" class="ge-th-inp" data-thdi="${i}" value="${esc(d || '')}" placeholder="Date ${i + 1}" title="Click to edit training date"></th>`).join('');
@@ -1816,44 +1898,22 @@ if ($('gRemCol')) $('gRemCol').onclick = () => {
   renderGrades();
   toast(`Removed last session column (${gradeDates.length} remaining).`);
 };
-if ($('gAddRow')) $('gAddRow').onclick = () => {
-  $('acName').value = ''; $('acGender').value = ''; $('acCourse').value = '';
-  if ($('acDesig')) {
-    $('acDesig').innerHTML = allPlatoonOptions().map(pl => `<option value="${esc(pl)}">${esc(pl || '-- Unassigned --')}</option>`).join('');
-    $('acDesig').value = '';
-  }
-  $('acFormWrap').hidden = false; $('acQrPreview').hidden = true;
-  $('addCadetModal').hidden = false;
-  setTimeout(() => $('acName').focus(), 50);
-};
+function renderMismatchDiagnostic() {
+  const el = $('gMismatchNote');
+  if (!el || !people.length || !gradeRows.length) { if (el) el.style.display = 'none'; return; }
+  const gNames = new Set(gradeRows.map((r) => String(r.name || '').trim().toLowerCase()).filter(Boolean));
+  const pNames = new Set(people.map((p) => String(p.name || '').trim().toLowerCase()).filter(Boolean));
+  const missingInGrades = people.filter((p) => p.name && !gNames.has(p.name.trim().toLowerCase()));
+  const missingInRoster = gradeRows.filter((r) => r.name && !pNames.has(r.name.trim().toLowerCase()));
+  if (!missingInGrades.length && !missingInRoster.length) { el.style.display = 'none'; return; }
+  const msgs = [];
+  if (missingInGrades.length) msgs.push('In Roster but missing from ' + (gradeSem === '2nd' ? '2nd Sem' : '1st Sem') + ' Grades (' + missingInGrades.length + '): ' + missingInGrades.map((p) => esc(p.id + ' ' + p.name)).join(', '));
+  if (missingInRoster.length) msgs.push('In Grades but missing from Roster (' + missingInRoster.length + '): ' + missingInRoster.map((r) => esc(r.name)).join(', '));
+  el.innerHTML = '<b>Roster vs Grades mismatch:</b> ' + msgs.join(' | ');
+  el.style.display = 'block';
+}
 if ($('acCancel')) $('acCancel').onclick = () => { $('addCadetModal').hidden = true; };
 if ($('acDone')) $('acDone').onclick = () => { $('addCadetModal').hidden = true; };
-if ($('acSave')) $('acSave').onclick = async () => {
-  const name = $('acName').value.trim();
-  if (!name) return toast('Please enter the cadet full name.', false);
-  const designation = $('acDesig').value.trim();
-  const gender = $('acGender').value.trim();
-  const course = $('acCourse').value.trim();
-  const newRow = normGradeRow({ nr: gradeRows.length + 1, name, designation, gender, course }, gradeRows.length);
-  gradeRows.push(newRow);
-  renderGrades();
-
-  let assignedId = String(newRow.nr);
-  try {
-    const existing = people.find(p => p.name.trim().toLowerCase() === name.toLowerCase());
-    if (existing) {
-      assignedId = existing.id;
-    } else {
-      const res = await api('admin_add', { people: [{ name, platoon: designation }] });
-      if (res && res.added && res.added[0] && res.added[0].id) assignedId = res.added[0].id;
-      await loadPeople();
-    }
-    toast(`Added ${name} and generated QR code!`);
-  } catch (err) {
-    toast('Added to Grade Encoding (Roster sync: ' + (err.message || 'offline') + ')', false);
-  }
-  showGeneratedQrModal(assignedId, name, designation);
-};
 if ($('gSave')) $('gSave').onclick = async () => {
   try {
     gradeAy = ($('gAy').value || '2026-2027').trim();

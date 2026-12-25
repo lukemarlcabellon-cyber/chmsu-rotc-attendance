@@ -397,6 +397,7 @@ function handleAdmin_(body) {
     switch (body.action) {
       case 'admin_list':            return adminList_();
       case 'admin_add':             return adminAdd_(body);
+      case 'admin_add_cadets':      return adminAddCadets_(body);
       case 'admin_delete':          return adminDelete_(body);
       case 'admin_sync':            return adminSync_();
       case 'admin_set_platoon':     return adminSetPlatoon_(body);
@@ -457,7 +458,19 @@ function adminList_() {
       }
     });
   }
-  return { success: true, code: 'OK', people: people, supabaseConfigured: !!supabaseConfig_() };
+  const cfg = supabaseConfig_();
+  if (cfg) {
+    const dbCadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon&order=id.asc') || [];
+    const seenIds = new Set(people.map(function (p) { return p.id.toLowerCase(); }));
+    dbCadets.forEach(function (c) {
+      const id = String(c.id || '').trim();
+      if (id && !seenIds.has(id.toLowerCase())) {
+        seenIds.add(id.toLowerCase());
+        people.push({ id: id, name: String(c.name || '').trim(), platoon: String(c.platoon || '').trim() });
+      }
+    });
+  }
+  return { success: true, code: 'OK', people: people, supabaseConfigured: !!cfg };
 }
 
 /** body.people = [{name:"Ana Cruz"}, {id:"2026-0100", name:"Ben Lee"}]. Blank id = auto-generate (YYYY-0001...). */
@@ -497,6 +510,152 @@ function adminAdd_(body) {
   return { success: true, code: 'OK', added: added, skipped: skipped };
 }
 
+function adminAddCadets_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Supabase is not configured in Script Properties.' };
+  const list = body.people;
+  if (!Array.isArray(list) || !list.length) {
+    return { success: false, code: 'NO_DATA', message: 'Nothing to add.' };
+  }
+  if (list.length > ADMIN.MAX_BATCH) {
+    return { success: false, code: 'TOO_MANY', message: 'Add at most ' + ADMIN.MAX_BATCH + ' people at a time.' };
+  }
+
+  const sem = body.semester === '2nd' ? '2nd' : '1st';
+  const ay = cleanName_(body.ay || '2026-2027').slice(0, 20) || '2026-2027';
+  const sessionCount = Math.max(1, Math.min(20, Number(body.sessionCount) || 8));
+
+  // Read existing cadets from Supabase (primary source of truth)
+  const dbCadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon') || [];
+  const existingIds = new Set();
+  const existingNames = new Set();
+  const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
+  let maxSeq = 0;
+  const seqRe = new RegExp('^' + year + '-(\\d+)$');
+
+  dbCadets.forEach(function (c) {
+    const id = String(c.id || '').trim();
+    const nm = cleanName_(c.name || '').toLowerCase();
+    if (id) {
+      existingIds.add(id.toLowerCase());
+      const m = id.match(seqRe);
+      if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
+    }
+    if (nm) existingNames.add(nm);
+  });
+
+  // Also check Google Sheet roster for IDs/names/maxSeq if accessible
+  let ros = null;
+  try {
+    ros = rosterSheet_();
+    maxSeq = Math.max(maxSeq, rosterMaxSeq_(ros, year));
+    const rLast = lastDataRow_(ros);
+    if (rLast >= 2) {
+      ros.getRange(2, 1, rLast - 1, 2).getDisplayValues().forEach(function (r) {
+        const rid = String(r[0] || '').trim();
+        const rnm = cleanName_(r[1] || '').toLowerCase();
+        if (rid) existingIds.add(rid.toLowerCase());
+        if (rnm) existingNames.add(rnm);
+      });
+    }
+  } catch (e) {
+    ros = null;
+  }
+
+  // Check existing grades for this semester to avoid duplicate grade rows & compute next nr/sort_order
+  const dbGrades = supabaseRequest_(cfg, 'get', '/rest/v1/cadet_grades?semester=eq.' + sem + '&select=name,nr,sort_order&order=sort_order.asc,id.asc') || [];
+  const gradeNames = new Set();
+  let maxSort = 0, maxNr = 0;
+  dbGrades.forEach(function (g) {
+    const nm = cleanName_(g.name || '').toLowerCase();
+    if (nm) gradeNames.add(nm);
+    if (Number(g.sort_order) > maxSort) maxSort = Number(g.sort_order);
+    const nVal = Number(g.nr);
+    if (isFinite(nVal) && nVal > maxNr) maxNr = nVal;
+  });
+  if (maxNr < dbGrades.length) maxNr = dbGrades.length;
+
+  const added = [], skipped = [], failed = [];
+  const cadetRows = [], gradeRowsToInsert = [];
+
+  list.forEach(function (p) {
+    const name = cleanName_(p && p.name);
+    if (!name) { skipped.push({ name: String((p && p.name) || ''), reason: 'Empty name' }); return; }
+    if (existingNames.has(name.toLowerCase())) {
+      skipped.push({ name: name, reason: 'Duplicate name (already in roster)' });
+      return;
+    }
+    let id = String((p && p.id) || '').trim();
+    if (id) {
+      if (!ID_RE.test(id)) { skipped.push({ name: name, reason: 'Invalid ID "' + id + '"' }); return; }
+      if (existingIds.has(id.toLowerCase())) {
+        skipped.push({ name: name, reason: 'Duplicate ID (' + id + ')' });
+        return;
+      }
+    } else {
+      do { maxSeq++; id = year + '-' + pad4_(maxSeq); } while (existingIds.has(id.toLowerCase()));
+    }
+    const platoon = cleanName_((p && p.platoon) || '').slice(0, 40);
+    existingIds.add(id.toLowerCase());
+    existingNames.add(name.toLowerCase());
+
+    cadetRows.push({ id: id, name: name, platoon: platoon });
+    if (!gradeNames.has(name.toLowerCase())) {
+      gradeNames.add(name.toLowerCase());
+      maxNr++;
+      maxSort++;
+      const attArr = [], demArr = [];
+      for (let k = 0; k < sessionCount; k++) { attArr.push(false); demArr.push(1); }
+      gradeRowsToInsert.push({
+        semester: sem,
+        nr: String(maxNr),
+        name: name,
+        designation: platoon,
+        gender: '',
+        course: '',
+        attendance: attArr,
+        demerit: demArr,
+        midterm: '',
+        endterm: '',
+        sort_order: maxSort
+      });
+    }
+    added.push({ id: id, name: name, platoon: platoon });
+  });
+
+  if (!added.length) {
+    return { success: true, code: 'OK', added: [], skipped: skipped, failed: failed, sheetError: '' };
+  }
+
+  // 1. Save to Database first (public.cadets + public.cadet_grades)
+  try {
+    supabaseRequest_(cfg, 'post', '/rest/v1/cadets?on_conflict=id', cadetRows, { Prefer: 'resolution=merge-duplicates,return=minimal' });
+    if (gradeRowsToInsert.length) {
+      supabaseRequest_(cfg, 'post', '/rest/v1/cadet_grades', gradeRowsToInsert, { Prefer: 'return=minimal' });
+    }
+  } catch (dbErr) {
+    added.forEach(function (a) { failed.push({ name: a.name, reason: 'Database error: ' + dbErr.message }); });
+    return { success: false, code: 'DB_ERROR', message: 'Database save failed: ' + dbErr.message, added: [], skipped: skipped, failed: failed };
+  }
+
+  // 2. Write to Google Sheet Roster (keep DB records even if Google Sheet fails)
+  let sheetError = '';
+  try {
+    if (!ros) ros = rosterSheet_();
+    let row = lastDataRow_(ros) + 1;
+    added.forEach(function (a) {
+      writeRosterRow_(ros, row, a.id, a.name, a.platoon);
+      a.row = row;
+      row++;
+    });
+    ros.setColumnWidth(3, ADMIN.COL_WIDTH);
+  } catch (shErr) {
+    sheetError = shErr && shErr.message ? shErr.message : String(shErr);
+  }
+
+  return { success: true, code: 'OK', added: added, skipped: skipped, failed: failed, sheetError: sheetError };
+}
+
 /** body.id = ID to remove from Roster. body.deleteHistory = true also removes its rows from Attendance. */
 function adminDelete_(body) {
   const id = String(body.id || '').trim();
@@ -529,8 +688,37 @@ function adminDelete_(body) {
 /** Fills a missing ID for every named row, and (re)writes the QR formula + sizing for every row with an ID. */
 function adminSync_() {
   const ros = rosterSheet_();
-  const last = lastDataRow_(ros);
-  if (last < 2) return { success: true, code: 'OK', filledIds: 0, qrRows: 0, message: 'Roster is empty.' };
+  let last = lastDataRow_(ros);
+
+  // Pull any Supabase-only cadets into Google Sheet without duplicates (handles retry after Sheet failure)
+  const cfg = supabaseConfig_();
+  let pushedFromDb = 0;
+  if (cfg) {
+    const dbCadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon&order=id.asc') || [];
+    const existingIds = rosterIdSet_(ros);
+    const existingNames = new Set();
+    if (last >= 2) {
+      ros.getRange(2, 2, last - 1, 1).getDisplayValues().forEach(function (r) {
+        const nm = cleanName_(r[0] || '').toLowerCase();
+        if (nm) existingNames.add(nm);
+      });
+    }
+    let nextRow = Math.max(2, last + 1);
+    dbCadets.forEach(function (c) {
+      const id = String(c.id || '').trim();
+      const name = cleanName_(c.name || '');
+      if (!id || !name) return;
+      if (existingIds.has(id.toLowerCase()) || existingNames.has(name.toLowerCase())) return;
+      writeRosterRow_(ros, nextRow, id, name, cleanName_(c.platoon || ''));
+      existingIds.add(id.toLowerCase());
+      existingNames.add(name.toLowerCase());
+      nextRow++;
+      pushedFromDb++;
+    });
+    last = lastDataRow_(ros);
+  }
+
+  if (last < 2) return { success: true, code: 'OK', filledIds: 0, qrRows: 0, pushedFromDb: 0, message: 'Roster is empty.' };
   const n = last - 1;
   const vals = ros.getRange(2, 1, n, 2).getDisplayValues();
   const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
