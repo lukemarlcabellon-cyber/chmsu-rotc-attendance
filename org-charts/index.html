@@ -36,17 +36,28 @@
   .lead { color:var(--muted); margin:0 0 10px; max-width:44rem; }
   .ay-badge { display:inline-block; margin:0 0 22px; padding:5px 14px; border-radius:99px; border:1px solid var(--gold); background:rgba(246,201,69,.14); color:var(--gold); font-size:.86rem; font-weight:700; letter-spacing:.04em; }
   .sec { margin-top:34px; padding-top:26px; border-top:1px solid var(--line); }
-  .org-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:10px; }
-  .org-grid-staff { display:grid; grid-template-columns:repeat(5, minmax(140px, 1fr)); gap:14px; min-width:760px; }
-  .org-grid-corps { display:grid; grid-template-columns:repeat(10, minmax(66px, 1fr)); gap:14px 10px; min-width:760px; }
-  .org-node { background:rgba(13,49,24,.92); border:2px solid var(--line); border-radius:12px; padding:10px 8px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .org-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:12px; }
+  .org-canvas { min-width:1200px; display:flex; flex-direction:column; gap:18px; }
+  .org-row { position:relative; width:100%; min-height:170px; }
+  .org-node { position:absolute; top:0; transform:translateX(-50%); background:rgba(13,49,24,.92); border:2px solid var(--line); border-radius:10px; padding:5px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:5px; }
   .org-node.cmd { border-color:var(--gold); background:linear-gradient(180deg, rgba(246,201,69,.16), rgba(13,49,24,.95)); }
   .org-node.vacant { border-style:dashed; opacity:.82; }
-  .avatar { width:76px; height:92px; border-radius:8px; object-fit:cover; border:2px solid var(--gold); background:rgba(0,0,0,.32); display:flex; align-items:center; justify-content:center; flex:none; }
-  .avatar.blank { border-color:var(--line); background:rgba(255,255,255,.05); }
-  .org-node b { color:#fff; font-size:.84rem; line-height:1.25; }
-  .org-node .vac-lbl { color:var(--muted); font-style:italic; font-weight:700; font-size:.84rem; }
-  .org-node small { color:var(--gold); font-size:.72rem; font-weight:700; line-height:1.25; }
+  .org-node.has-photo { cursor:pointer; }
+  .org-node.has-photo:hover { border-color:var(--gold); }
+  .org-node.img-only { padding:3px; gap:0; }
+  .avatar-box { width:100%; aspect-ratio:3 / 4; border-radius:6px; background:rgba(0,0,0,.28); display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .avatar-box.blank { border:1px solid var(--line); background:rgba(255,255,255,.05); }
+  .avatar-box img { width:100%; height:100%; object-fit:contain; display:block; }
+  .org-node b { color:#fff; font-size:.76rem; line-height:1.2; word-break:break-word; }
+  .org-node .vac-lbl { color:var(--muted); font-style:italic; font-weight:700; font-size:.78rem; }
+  .org-node small { color:var(--gold); font-size:.68rem; font-weight:700; line-height:1.2; word-break:break-word; }
+  .org-lb { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; padding:20px; }
+  .org-lb.open { display:flex; }
+  .org-lb-box { position:relative; max-width:92vw; max-height:92vh; background:#0b2b15; border:2px solid var(--gold); border-radius:14px; padding:14px; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .org-lb-box img { max-width:86vw; max-height:76vh; width:auto; height:auto; object-fit:contain; border-radius:8px; background:#000; }
+  .org-lb-cap { color:#fff; font-size:.92rem; text-align:center; }
+  .org-lb-cap small { display:block; color:var(--gold); font-size:.8rem; margin-top:2px; }
+  .org-lb-close { padding:7px 18px; border-radius:99px; border:1.5px solid var(--gold); background:var(--gold); color:var(--ink); font:700 .86rem Bitter, Georgia, serif; cursor:pointer; }
   footer { text-align:center; color:var(--muted); font-size:.82rem; margin-top:52px; padding-top:22px; border-top:1px solid var(--line); }
   footer .f-links { display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:8px; }
   footer .f-links a { color:var(--gold); text-decoration:none; }
@@ -85,13 +96,21 @@
 
   <section>
     <h2>Commandant and Staff</h2>
-    <div class="org-scroll"><div class="org-grid-staff" id="orgInstructors"></div></div>
+    <div class="org-scroll"><div class="org-canvas" id="orgInstructors"></div></div>
   </section>
 
   <section class="sec">
     <h2>Corps of Cadets</h2>
-    <div class="org-scroll"><div class="org-grid-corps" id="orgCorps"></div></div>
+    <div class="org-scroll"><div class="org-canvas" id="orgCorps"></div></div>
   </section>
+
+  <div class="org-lb" id="orgLightbox" role="dialog" aria-modal="true" aria-label="Portrait Preview">
+    <div class="org-lb-box">
+      <img id="orgLbImg" src="" alt="">
+      <div class="org-lb-cap" id="orgLbCap"></div>
+      <button type="button" class="org-lb-close" id="orgLbClose">Close</button>
+    </div>
+  </div>
 
   <footer>
     <div><b>CHMSU ROTC Unit</b> · Talisay City, Negros Occidental</div>
@@ -107,64 +126,120 @@
 <script src="/assets/brand.js"></script>
 <script>
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const STAFF_LAYOUT = [
-  { role: 'Commandant, CHMSU ROTC Unit', col: '3', row: '1', top: true },
-  { role: 'Assistant Commandant', col: '3', row: '2', top: true },
-  { role: 'Admin NCO', col: '2', row: '3' },
-  { role: 'Operations NCO', col: '3', row: '3' },
-  { role: 'Operations NCO - FT', col: '4', row: '3' },
-  { role: 'S1/Admin Personnel/Tac NCO', col: '1', row: '4' },
-  { role: 'S2/Intelligence Personnel/Tac NCO', col: '2', row: '4' },
-  { role: 'S3/Opns & Plans Personnel/Tac NCO', col: '3', row: '4' },
-  { role: 'S4/Logistics Personnel/Tac NCO', col: '4', row: '4' },
-  { role: 'S7/CMO Officer/Tac NCO', col: '5', row: '4' },
-  { role: 'Deputy S1', col: '1', row: '5' },
-  { role: 'Deputy S3', col: '3', row: '5' }
+const STAFF_ROWS = [
+  [{ role: 'Commandant, CHMSU ROTC Unit', pct: 50, top: true }],
+  [{ role: 'Assistant Commandant', pct: 50, top: true }],
+  [
+    { role: 'Admin NCO', pct: 42 },
+    { role: 'Operations NCO', pct: 58 },
+    { role: 'Operations NCO - FT', pct: 74 }
+  ],
+  [
+    { role: 'S1/Admin Personnel/Tac NCO', pct: 19 },
+    { role: 'S2/Intelligence Personnel/Tac NCO', pct: 34 },
+    { role: 'S3/Opns & Plans Personnel/Tac NCO', pct: 50 },
+    { role: 'S4/Logistics Personnel/Tac NCO', pct: 66 },
+    { role: 'S7/CMO Officer/Tac NCO', pct: 81 }
+  ],
+  [
+    { role: 'Deputy S1', pct: 19 },
+    { role: 'Deputy S3', pct: 50 }
+  ]
 ];
 
-const CORPS_LAYOUT = [
-  { role: 'Battalion Corps Commander', col: '5 / span 2', row: '1', top: true },
-  { role: 'BN S1 Admin Officer', col: '1 / span 2', row: '2' },
-  { role: 'BN S2 Intelligence Officer', col: '3 / span 2', row: '2' },
-  { role: 'BN S3 Opns & Plans Officer', col: '5 / span 2', row: '2' },
-  { role: 'BN S4 Logistics Officer', col: '7 / span 2', row: '2' },
-  { role: 'BN S7 CMO Officer', col: '9 / span 2', row: '2' },
-  { role: 'Bravo Coy Commander', col: '3 / span 2', row: '3' },
-  { role: 'Alpha Coy Commander', col: '7 / span 2', row: '3' },
-  { role: 'Bravo Coy Guidon Bearer', col: '1 / span 2', row: '4' },
-  { role: 'Bravo Coy Ex-O', col: '3 / span 2', row: '4' },
-  { role: 'Alpha Coy Guidon Bearer', col: '7 / span 2', row: '4' },
-  { role: 'Alpha Coy Ex-O', col: '9 / span 2', row: '4' },
-  { role: 'Bravo 2nd Platoon Leader', col: '1 / span 2', row: '5' },
-  { role: 'Bravo 1st Platoon Leader', col: '3 / span 2', row: '5' },
-  { role: 'Alpha 2nd Platoon Leader', col: '5 / span 2', row: '5' },
-  { role: 'Alpha 1st Platoon Leader', col: '7 / span 2', row: '5' },
-  { role: 'Band Officer', col: '9 / span 2', row: '5' },
-  { role: 'Color Officer', col: '5 / span 2', row: '6' }
+const CORPS_ROWS = [
+  [{ role: 'Battalion Corps Commander', pct: 50, top: true }],
+  [
+    { role: 'BN S1 Admin Officer', pct: 20 },
+    { role: 'BN S2 Intelligence Officer', pct: 35 },
+    { role: 'BN S3 Opns & Plans Officer', pct: 50 },
+    { role: 'BN S4 Logistics Officer', pct: 65 },
+    { role: 'BN S7 CMO Officer', pct: 80 }
+  ],
+  [
+    { role: 'Bravo Coy Commander', pct: 31 },
+    { role: 'Alpha Coy Commander', pct: 69 }
+  ],
+  [
+    { role: 'Bravo Coy Guidon Bearer', pct: 24 },
+    { role: 'Bravo Coy Ex-O', pct: 37 },
+    { role: 'Alpha Coy Guidon Bearer', pct: 61 },
+    { role: 'Alpha Coy Ex-O', pct: 74 }
+  ],
+  [
+    { role: 'Bravo 2nd Platoon Leader', pct: 20 },
+    { role: 'Bravo 1st Platoon Leader', pct: 40 },
+    { role: 'Alpha 2nd Platoon Leader', pct: 56 },
+    { role: 'Alpha 1st Platoon Leader', pct: 76 },
+    { role: 'Band Officer', pct: 93 }
+  ],
+  [{ role: 'Color Officer', pct: 50 }]
 ];
 
-function renderChart(elId, layout, savedNodes) {
+function layoutOrgRows() {
+  document.querySelectorAll('.org-row').forEach((row) => {
+    let maxH = 0;
+    row.querySelectorAll('.org-node').forEach((card) => {
+      if (card.offsetHeight > maxH) maxH = card.offsetHeight;
+    });
+    if (maxH > 0) row.style.height = (maxH + 4) + 'px';
+  });
+}
+
+function openOrgLightbox(src, title, pos) {
+  if (!src) return;
+  document.getElementById('orgLbImg').src = src;
+  document.getElementById('orgLbImg').alt = title || pos || 'Portrait';
+  document.getElementById('orgLbCap').innerHTML = (title ? '<b>' + esc(title) + '</b>' : '') + (pos ? '<small>' + esc(pos) + '</small>' : '');
+  document.getElementById('orgLightbox').classList.add('open');
+}
+
+document.getElementById('orgLbClose').onclick = () => document.getElementById('orgLightbox').classList.remove('open');
+document.getElementById('orgLightbox').onclick = (e) => {
+  if (e.target.id === 'orgLightbox') e.target.classList.remove('open');
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') document.getElementById('orgLightbox').classList.remove('open');
+});
+
+function renderChart(elId, rows, cardWidthPct, savedNodes) {
   const byRole = new Map();
   savedNodes.forEach((n) => {
     const k = String(n.role || '').trim().toLowerCase();
     if (k && !byRole.has(k)) byRole.set(k, n);
   });
-  document.getElementById(elId).innerHTML = layout.map((slot) => {
-    const n = byRole.get(slot.role.toLowerCase()) || {};
-    const rank = String(n.sub || '').trim();
-    const name = String(n.name || '').trim();
-    const fullName = [rank, name].filter(Boolean).join(' ');
-    const vacant = !fullName;
-    const pic = (!vacant && n.photo_url)
-      ? '<img class="avatar" src="' + esc(n.photo_url) + '" alt="' + esc(fullName) + '">'
-      : '<div class="avatar blank" aria-hidden="true"></div>';
-    return '<div class="org-node' + (slot.top ? ' cmd' : '') + (vacant ? ' vacant' : '') + '" style="grid-column:' + slot.col + ';grid-row:' + slot.row + '">' +
-      pic +
-      (vacant ? '<span class="vac-lbl">Vacant</span>' : '<b>' + esc(fullName) + '</b>') +
-      '<small>' + esc(slot.role) + '</small>' +
-      '</div>';
-  }).join('');
+  const container = document.getElementById(elId);
+  container.innerHTML = rows.map((rowSlots) =>
+    '<div class="org-row">' +
+    rowSlots.map((slot) => {
+      const n = byRole.get(slot.role.toLowerCase()) || {};
+      const rank = String(n.sub || '').trim();
+      const name = String(n.name || '').trim();
+      const fullName = [rank, name].filter(Boolean).join(' ');
+      const hasLabel = String(n.tier || '').endsWith('_lbl');
+      const hasPhoto = !!n.photo_url;
+      const vacant = !fullName && !(hasPhoto && hasLabel);
+      const imgOnly = hasPhoto && hasLabel;
+      const pic = hasPhoto
+        ? '<div class="avatar-box"><img src="' + esc(n.photo_url) + '" alt="' + esc(fullName || slot.role) + '" onload="layoutOrgRows()"></div>'
+        : '<div class="avatar-box blank" aria-hidden="true"></div>';
+      return '<div class="org-node' + (slot.top ? ' cmd' : '') + (vacant ? ' vacant' : '') + (hasPhoto ? ' has-photo' : '') + (imgOnly ? ' img-only' : '') + '" ' +
+        'style="left:' + slot.pct + '%;width:' + cardWidthPct + '%" ' +
+        (hasPhoto ? 'data-photo="' + esc(n.photo_url) + '" data-title="' + esc(fullName) + '" data-pos="' + esc(slot.role) + '"' : '') + '>' +
+        pic +
+        (imgOnly ? '' : (vacant ? '<span class="vac-lbl">Vacant</span>' : '<b>' + esc(fullName) + '</b>') + '<small>' + esc(slot.role) + '</small>') +
+        '</div>';
+    }).join('') +
+    '</div>'
+  ).join('');
+
+  container.onclick = (e) => {
+    const card = e.target.closest('.org-node.has-photo');
+    if (card) openOrgLightbox(card.dataset.photo, card.dataset.title, card.dataset.pos);
+  };
 }
+
+window.addEventListener('resize', layoutOrgRows);
 
 (async function () {
   let nodes = [];
@@ -179,8 +254,9 @@ function renderChart(elId, layout, savedNodes) {
   if (metaAy && metaAy.name) {
     document.getElementById('orgAyBadge').textContent = metaAy.name;
   }
-  renderChart('orgInstructors', STAFF_LAYOUT, nodes.filter((n) => n.chart === 'instructors'));
-  renderChart('orgCorps', CORPS_LAYOUT, nodes.filter((n) => n.chart === 'corps'));
+  renderChart('orgInstructors', STAFF_ROWS, 12, nodes.filter((n) => n.chart === 'instructors'));
+  renderChart('orgCorps', CORPS_ROWS, 11, nodes.filter((n) => n.chart === 'corps'));
+  layoutOrgRows();
 })();
 </script>
 </body>

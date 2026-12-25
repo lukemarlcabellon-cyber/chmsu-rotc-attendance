@@ -1118,6 +1118,7 @@ async function loadSiteData() {
       role: slot.role,
       sub: saved.sub || '',
       name: saved.name || '',
+      has_label: String(saved.tier || '').endsWith('_lbl'),
       photo_url: saved.photo_url || ''
     };
   });
@@ -1159,7 +1160,7 @@ function renderSiteEditors() {
   ).join('');
 
   if (!siteOrg.length) {
-    siteOrg = ORG_FIXED_SLOTS.map((slot) => ({ chart: slot.chart, tier: slot.tier, role: slot.role, sub: '', name: '', photo_url: '' }));
+    siteOrg = ORG_FIXED_SLOTS.map((slot) => ({ chart: slot.chart, tier: slot.tier, role: slot.role, sub: '', name: '', has_label: false, photo_url: '' }));
   }
   $('orgEdList').innerHTML = siteOrg.map((o, i) =>
     '<div class="ed-card" data-oi="' + i + '">' +
@@ -1171,8 +1172,9 @@ function renderSiteEditors() {
         '<div><label class="hint">Rank</label><input type="text" class="og-rk" value="' + esc(o.sub || '') + '" placeholder="e.g. LTC / C/COL"></div>' +
         '<div><label class="hint">Full Name</label><input type="text" class="og-nm" value="' + esc(o.name || '') + '" placeholder="Leave blank for Vacant"></div>' +
       '</div>' +
+      '<label class="chk" style="margin:8px 0 4px"><input type="checkbox" class="og-haslbl"' + (o.has_label ? ' checked' : '') + '> Photo already includes name label</label>' +
       '<div class="ed-photo">' +
-        (o.photo_url ? '<img src="' + esc(o.photo_url) + '" alt="Photo">' : '<img src="" alt="No photo" style="opacity:.25">') +
+        (o.photo_url ? '<img src="' + esc(o.photo_url) + '" alt="Photo" style="width:60px;height:80px;object-fit:contain;border-radius:6px;background:rgba(0,0,0,.3)">' : '<img src="" alt="No photo" style="opacity:.25;width:60px;height:80px;object-fit:contain;border-radius:6px">') +
         '<input type="file" class="og-file" accept="image/*" aria-label="Import photo">' +
         '<button type="button" class="og-clr">Clear Photo</button>' +
         '<button type="button" class="danger og-del" style="margin-left:auto">Clear Position</button>' +
@@ -1202,21 +1204,23 @@ function readSiteEditors() {
     role: (siteOrg[idx] && siteOrg[idx].role) || '',
     sub: c.querySelector('.og-rk').value.trim(),
     name: c.querySelector('.og-nm').value.trim(),
+    has_label: !!(c.querySelector('.og-haslbl') && c.querySelector('.og-haslbl').checked),
     photo_url: (siteOrg[idx] && siteOrg[idx].photo_url) || ''
   }));
 }
-function resizePhoto(file, w, h) {
+function resizePortraitPhoto(file) {
   return new Promise((resolve, reject) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
-      const tw = w || 160, th = h || 160, canvas = document.createElement('canvas');
-      canvas.width = tw; canvas.height = th;
-      const ctx = canvas.getContext('2d');
-      const scale = Math.max(tw / img.width, th / img.height);
-      const dw = img.width * scale, dh = img.height * scale;
-      ctx.drawImage(img, (tw - dw) / 2, (th - dh) / 2, dw, dh);
+      const maxW = 900, maxH = 1200;
+      const scale = Math.min(1, maxW / img.width, maxH / img.height);
+      const dw = Math.max(1, Math.round(img.width * scale));
+      const dh = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = dw; canvas.height = dh;
+      canvas.getContext('2d').drawImage(img, 0, 0, dw, dh);
       URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
+      resolve(canvas.toDataURL('image/jpeg', 0.88));
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read image')); };
     img.src = url;
@@ -1234,7 +1238,7 @@ $('actEdList').addEventListener('change', async (e) => {
   const i = Number(e.target.closest('.ed-card').dataset.ai);
   try {
     readSiteEditors();
-    siteActivities[i].photo_url = await resizePhoto(e.target.files[0], 640, 360);
+    siteActivities[i].photo_url = await resizePortraitPhoto(e.target.files[0]);
     renderSiteEditors();
     notify('Activity photo imported! Click "Save Activities to Database" to publish.');
   } catch (err) { notify(err.message, 'err'); }
@@ -1265,7 +1269,7 @@ $('btnSavePlatoons').onclick = () => {
 $('orgEdList').addEventListener('click', (e) => {
   const card = e.target.closest('.ed-card'); if (!card) return;
   const i = Number(card.dataset.oi);
-  if (e.target.classList.contains('og-del')) { readSiteEditors(); siteOrg[i].sub = ''; siteOrg[i].name = ''; siteOrg[i].photo_url = ''; renderSiteEditors(); }
+  if (e.target.classList.contains('og-del')) { readSiteEditors(); siteOrg[i].sub = ''; siteOrg[i].name = ''; siteOrg[i].has_label = false; siteOrg[i].photo_url = ''; renderSiteEditors(); }
   else if (e.target.classList.contains('og-clr')) { readSiteEditors(); siteOrg[i].photo_url = ''; renderSiteEditors(); }
 });
 $('orgEdList').addEventListener('change', async (e) => {
@@ -1273,7 +1277,7 @@ $('orgEdList').addEventListener('change', async (e) => {
   const i = Number(e.target.closest('.ed-card').dataset.oi);
   try {
     readSiteEditors();
-    siteOrg[i].photo_url = await resizePhoto(e.target.files[0]);
+    siteOrg[i].photo_url = await resizePortraitPhoto(e.target.files[0]);
     renderSiteEditors();
     notify('Photo imported! Click "Save Org Charts to Database" to publish.');
   } catch (err) { notify(err.message, 'err'); }

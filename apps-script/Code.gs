@@ -860,7 +860,7 @@ function adminSaveOrg_(body) {
     const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo)) ? photo : '';
     return {
       chart: o.chart === 'meta' ? 'meta' : (o.chart === 'corps' ? 'corps' : 'instructors'),
-      tier: o.tier === 'top' ? 'top' : 'staff',
+      tier: String(o.tier || '').indexOf('top') === 0 ? (o.has_label ? 'top_lbl' : 'top') : (o.has_label ? 'staff_lbl' : 'staff'),
       role: cleanName_(o.role || '').slice(0, 80),
       name: cleanName_(o.name || '').slice(0, 80),
       sub: cleanName_(o.sub || '').slice(0, 80),
