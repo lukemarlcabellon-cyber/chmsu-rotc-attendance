@@ -425,11 +425,14 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
         <div class="top" style="margin-bottom:10px">
           <h2>Organizational Charts (with Photo Import)</h2>
           <div class="btns">
-            <button type="button" id="btnAddOrg">+ Add Position</button>
+            <label class="hint" style="display:inline-flex;align-items:center;gap:6px;margin:0">
+              <span>Academic Year:</span>
+              <input type="text" id="orgAyInput" value="A.Y. 2026-2027" placeholder="A.Y. 2026-2027" style="width:150px">
+            </label>
             <button type="button" id="btnSaveOrg" class="primary">Save Org Charts to Database</button>
           </div>
         </div>
-        <p class="hint" style="margin:0 0 12px">Upload photos (auto-resized for fast loading) and edit positions for <b>/org-charts/</b>.</p>
+        <p class="hint" style="margin:0 0 12px">Assign rank, name, and photo for each position (or clear to show as Vacant) for <b>/org-charts/</b>.</p>
         <div id="orgEdList"></div>
       </div>
     </div>
@@ -614,13 +617,37 @@ function updateSupaUi() {
   $('dSupa').style.color = supaOk ? '#86efac' : '#fdba74';
   $('supaStatusText').textContent = supaOk ? 'Connected (ready to sync)' : 'Not configured yet';
 }
+function platoonRank(name) {
+  const s = String(name || '').trim();
+  if (/^alpha\s*1st/i.test(s)) return 0;
+  if (/^alpha\s*2nd/i.test(s)) return 1;
+  if (/^bravo\s*1st/i.test(s)) return 2;
+  if (/^bravo\s*2nd/i.test(s)) return 3;
+  return 4;
+}
+function sortPlatoonNames(arr) {
+  return arr.map((name, idx) => ({ name, idx, r: platoonRank(name) }))
+    .sort((a, b) => (a.r - b.r) || (a.idx - b.idx))
+    .map((x) => x.name);
+}
+function sortPlatoonObjects(arr) {
+  return arr.map((p, idx) => ({ p, idx, r: platoonRank(p && p.name) }))
+    .sort((a, b) => (a.r - b.r) || (a.idx - b.idx))
+    .map((x) => x.p);
+}
+function getPlatoonSergeant(p) {
+  if (!p) return '';
+  if (p.sergeant !== undefined) return String(p.sergeant || '').trim();
+  const raw = String(p.area || '');
+  return raw.indexOf('SGT:') === 0 ? raw.slice(4).trim() : '';
+}
 function updatePlatoonFilter() {
   const f = $('fPlatoon'), cur = f.value;
   const set = new Set(PLATOONS.filter(Boolean));
   people.forEach((p) => { if (p.platoon) set.add(p.platoon); });
   gradeRows.forEach((g) => { if (g.designation) set.add(g.designation.trim()); });
   sitePlatoons.forEach((pl) => { if (pl.name) set.add(pl.name.trim()); });
-  const optsHtml = Array.from(set).filter(Boolean).sort().map((pl) => '<option value="' + esc(pl) + '">' + esc(pl) + '</option>').join('');
+  const optsHtml = sortPlatoonNames(Array.from(set).filter(Boolean)).map((pl) => '<option value="' + esc(pl) + '">' + esc(pl) + '</option>').join('');
   f.innerHTML = '<option value="">All Platoons</option>' + optsHtml;
   f.value = cur;
   const rf = $('rPlatoon');
@@ -680,7 +707,8 @@ function renderDashboard() {
   const bars = $('platoonBars');
   if (!byPl.size) { bars.innerHTML = '<div class="empty">No cadets in roster yet.</div>'; }
   else {
-    bars.innerHTML = Array.from(byPl.entries()).map(([pl, v]) => {
+    bars.innerHTML = sortPlatoonNames(Array.from(byPl.keys())).map((pl) => {
+      const v = byPl.get(pl);
       const pct = v.total ? Math.round((v.present / v.total) * 100) : 0;
       return '<div class="bar-row"><b>' + esc(pl) + '</b><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%"></div></div><span>' + v.present + ' / ' + v.total + '</span></div>';
     }).join('');
@@ -714,7 +742,7 @@ function allPlatoonOptions(extra) {
   gradeRows.forEach((g) => { if (g.designation) s.add(g.designation.trim()); });
   sitePlatoons.forEach((pl) => { if (pl.name) s.add(pl.name.trim()); });
   if (extra) s.add(extra);
-  return [''].concat(Array.from(s).filter(Boolean).sort());
+  return [''].concat(sortPlatoonNames(Array.from(s).filter(Boolean)));
 }
 function syncPlatoonsFromGrades() {
   if (!sitePlatoons.length && gradeRows.length) {
@@ -727,7 +755,7 @@ function syncPlatoonsFromGrades() {
     });
     if (byDesig.size) {
       byDesig.forEach((members, desig) => {
-        sitePlatoons.push({ company: 'Talisay', name: desig, leader: '', area: '', members });
+        sitePlatoons.push({ company: 'Talisay', name: desig, leader: '', sergeant: '', members });
       });
       renderSiteEditors();
     }
@@ -1034,11 +1062,65 @@ $('btnSupaSync').onclick = () => run(async () => {
 });
 
 // ---------- Unit Site Editor (Platoons & Org Charts with Photo Import) ----------
+const ORG_FIXED_SLOTS = [
+  { chart: 'instructors', tier: 'top', role: 'Commandant, CHMSU ROTC Unit' },
+  { chart: 'instructors', tier: 'top', role: 'Assistant Commandant' },
+  { chart: 'instructors', tier: 'staff', role: 'Admin NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'Operations NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'Operations NCO - FT' },
+  { chart: 'instructors', tier: 'staff', role: 'S1/Admin Personnel/Tac NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'S2/Intelligence Personnel/Tac NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'S3/Opns & Plans Personnel/Tac NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'S4/Logistics Personnel/Tac NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'S7/CMO Officer/Tac NCO' },
+  { chart: 'instructors', tier: 'staff', role: 'Deputy S1' },
+  { chart: 'instructors', tier: 'staff', role: 'Deputy S3' },
+  { chart: 'corps', tier: 'top', role: 'Battalion Corps Commander' },
+  { chart: 'corps', tier: 'staff', role: 'BN S1 Admin Officer' },
+  { chart: 'corps', tier: 'staff', role: 'BN S2 Intelligence Officer' },
+  { chart: 'corps', tier: 'staff', role: 'BN S3 Opns & Plans Officer' },
+  { chart: 'corps', tier: 'staff', role: 'BN S4 Logistics Officer' },
+  { chart: 'corps', tier: 'staff', role: 'BN S7 CMO Officer' },
+  { chart: 'corps', tier: 'staff', role: 'Bravo Coy Commander' },
+  { chart: 'corps', tier: 'staff', role: 'Alpha Coy Commander' },
+  { chart: 'corps', tier: 'staff', role: 'Bravo Coy Guidon Bearer' },
+  { chart: 'corps', tier: 'staff', role: 'Bravo Coy Ex-O' },
+  { chart: 'corps', tier: 'staff', role: 'Alpha Coy Guidon Bearer' },
+  { chart: 'corps', tier: 'staff', role: 'Alpha Coy Ex-O' },
+  { chart: 'corps', tier: 'staff', role: 'Bravo 2nd Platoon Leader' },
+  { chart: 'corps', tier: 'staff', role: 'Bravo 1st Platoon Leader' },
+  { chart: 'corps', tier: 'staff', role: 'Alpha 2nd Platoon Leader' },
+  { chart: 'corps', tier: 'staff', role: 'Alpha 1st Platoon Leader' },
+  { chart: 'corps', tier: 'staff', role: 'Band Officer' },
+  { chart: 'corps', tier: 'staff', role: 'Color Officer' }
+];
+let orgAcademicYear = 'A.Y. 2026-2027';
+
 async function loadSiteData() {
   const d = await api('admin_get_site_data');
   if (!d.success) return;
-  sitePlatoons = Array.isArray(d.platoons) ? d.platoons : [];
-  siteOrg = Array.isArray(d.orgNodes) ? d.orgNodes : [];
+  sitePlatoons = sortPlatoonObjects(Array.isArray(d.platoons) ? d.platoons : []);
+  const rawOrg = Array.isArray(d.orgNodes) ? d.orgNodes : [];
+  const metaAy = rawOrg.find((o) => o.chart === 'meta' && o.role === 'ORG_AY');
+  orgAcademicYear = (metaAy && metaAy.name) ? metaAy.name : 'A.Y. 2026-2027';
+  if ($('orgAyInput')) $('orgAyInput').value = orgAcademicYear;
+  const byKey = new Map();
+  rawOrg.forEach((o) => {
+    if (o.chart === 'meta') return;
+    const k = (o.chart === 'corps' ? 'corps' : 'instructors') + '|' + String(o.role || '').trim().toLowerCase();
+    if (!byKey.has(k)) byKey.set(k, o);
+  });
+  siteOrg = ORG_FIXED_SLOTS.map((slot) => {
+    const saved = byKey.get(slot.chart + '|' + slot.role.toLowerCase()) || {};
+    return {
+      chart: slot.chart,
+      tier: slot.tier,
+      role: slot.role,
+      sub: saved.sub || '',
+      name: saved.name || '',
+      photo_url: saved.photo_url || ''
+    };
+  });
   siteActivities = Array.isArray(d.activities) ? d.activities : [];
   renderSiteEditors();
 }
@@ -1061,13 +1143,14 @@ function renderSiteEditors() {
     '</div>'
   ).join('');
 
+  sitePlatoons = sortPlatoonObjects(sitePlatoons);
   $('plEdList').innerHTML = sitePlatoons.map((p, i) =>
     '<div class="ed-card" data-pi="' + i + '">' +
       '<div class="ed-grid">' +
         '<div><label class="hint">Company</label><input type="text" class="pl-co" value="' + esc(p.company || '') + '" placeholder="Alpha"></div>' +
         '<div><label class="hint">Platoon Name</label><input type="text" class="pl-nm" value="' + esc(p.name || '') + '" placeholder="1st Platoon"></div>' +
-        '<div><label class="hint">Leader</label><input type="text" class="pl-ld" value="' + esc(p.leader || '') + '" placeholder="C/1LT ..."></div>' +
-        '<div><label class="hint">Formation Area</label><input type="text" class="pl-ar" value="' + esc(p.area || '') + '" placeholder="North Quadrangle"></div>' +
+        '<div><label class="hint">Platoon Leader</label><input type="text" class="pl-ld" value="' + esc(p.leader || '') + '" placeholder="TBA"></div>' +
+        '<div><label class="hint">Platoon Sergeant</label><input type="text" class="pl-sg" value="' + esc(getPlatoonSergeant(p)) + '" placeholder="TBA"></div>' +
       '</div>' +
       '<label class="hint">Cadets (one per line)</label>' +
       '<textarea class="pl-mem" style="min-height:74px;margin-top:4px">' + esc((Array.isArray(p.members) ? p.members : []).join('\n')) + '</textarea>' +
@@ -1075,20 +1158,24 @@ function renderSiteEditors() {
     '</div>'
   ).join('');
 
+  if (!siteOrg.length) {
+    siteOrg = ORG_FIXED_SLOTS.map((slot) => ({ chart: slot.chart, tier: slot.tier, role: slot.role, sub: '', name: '', photo_url: '' }));
+  }
   $('orgEdList').innerHTML = siteOrg.map((o, i) =>
     '<div class="ed-card" data-oi="' + i + '">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+        '<b style="color:var(--gold);font-size:.94rem">' + esc(o.role) + '</b>' +
+        '<span class="badge ' + (o.chart === 'corps' ? 'b-ok' : 'b-late') + '">' + (o.chart === 'corps' ? 'Corps of Cadets' : 'Commandant & Staff') + '</span>' +
+      '</div>' +
       '<div class="ed-grid">' +
-        '<div><label class="hint">Chart</label><select class="og-ch" style="width:100%"><option value="instructors"' + (o.chart !== 'corps' ? ' selected' : '') + '>Instructors</option><option value="corps"' + (o.chart === 'corps' ? ' selected' : '') + '>Corps of Cadets</option></select></div>' +
-        '<div><label class="hint">Tier</label><select class="og-tr" style="width:100%"><option value="top"' + (o.tier === 'top' ? ' selected' : '') + '>Top / Command</option><option value="staff"' + (o.tier !== 'top' ? ' selected' : '') + '>Staff / Officer</option></select></div>' +
-        '<div><label class="hint">Role / Position</label><input type="text" class="og-rl" value="' + esc(o.role || '') + '" placeholder="Commandant"></div>' +
-        '<div><label class="hint">Name &amp; Rank</label><input type="text" class="og-nm" value="' + esc(o.name || '') + '" placeholder="MAJ ..."></div>' +
-        '<div><label class="hint">Subtitle / Unit</label><input type="text" class="og-sb" value="' + esc(o.sub || '') + '" placeholder="CHMSU ROTC Unit"></div>' +
+        '<div><label class="hint">Rank</label><input type="text" class="og-rk" value="' + esc(o.sub || '') + '" placeholder="e.g. LTC / C/COL"></div>' +
+        '<div><label class="hint">Full Name</label><input type="text" class="og-nm" value="' + esc(o.name || '') + '" placeholder="Leave blank for Vacant"></div>' +
       '</div>' +
       '<div class="ed-photo">' +
         (o.photo_url ? '<img src="' + esc(o.photo_url) + '" alt="Photo">' : '<img src="" alt="No photo" style="opacity:.25">') +
         '<input type="file" class="og-file" accept="image/*" aria-label="Import photo">' +
         '<button type="button" class="og-clr">Clear Photo</button>' +
-        '<button type="button" class="danger og-del" style="margin-left:auto">Remove</button>' +
+        '<button type="button" class="danger og-del" style="margin-left:auto">Clear Position</button>' +
       '</div>' +
     '</div>'
   ).join('');
@@ -1105,15 +1192,16 @@ function readSiteEditors() {
     company: c.querySelector('.pl-co').value.trim(),
     name: c.querySelector('.pl-nm').value.trim(),
     leader: c.querySelector('.pl-ld').value.trim(),
-    area: c.querySelector('.pl-ar').value.trim(),
+    sergeant: c.querySelector('.pl-sg').value.trim(),
     members: c.querySelector('.pl-mem').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
   }));
+  if ($('orgAyInput')) orgAcademicYear = $('orgAyInput').value.trim() || 'A.Y. 2026-2027';
   siteOrg = Array.from($('orgEdList').querySelectorAll('.ed-card')).map((c, idx) => ({
-    chart: c.querySelector('.og-ch').value,
-    tier: c.querySelector('.og-tr').value,
-    role: c.querySelector('.og-rl').value.trim(),
+    chart: (siteOrg[idx] && siteOrg[idx].chart) || 'instructors',
+    tier: (siteOrg[idx] && siteOrg[idx].tier) || 'staff',
+    role: (siteOrg[idx] && siteOrg[idx].role) || '',
+    sub: c.querySelector('.og-rk').value.trim(),
     name: c.querySelector('.og-nm').value.trim(),
-    sub: c.querySelector('.og-sb').value.trim(),
     photo_url: (siteOrg[idx] && siteOrg[idx].photo_url) || ''
   }));
 }
@@ -1159,24 +1247,25 @@ $('btnSaveAct').onclick = () => {
     notify('Saved ' + d.saved + ' activity item(s) to Database! Live on homepage.');
   });
 };
-$('btnAddPlatoon').onclick = () => { readSiteEditors(); sitePlatoons.push({ company: 'Alpha', name: 'New Platoon', leader: '', area: '', members: [] }); renderSiteEditors(); };
+$('btnAddPlatoon').onclick = () => { readSiteEditors(); sitePlatoons.push({ company: 'Alpha', name: 'New Platoon', leader: '', sergeant: '', members: [] }); renderSiteEditors(); };
 $('plEdList').addEventListener('click', (e) => {
   if (!e.target.classList.contains('pl-del')) return;
   readSiteEditors(); sitePlatoons.splice(Number(e.target.closest('.ed-card').dataset.pi), 1); renderSiteEditors();
 });
 $('btnSavePlatoons').onclick = () => {
   readSiteEditors();
+  sitePlatoons = sortPlatoonObjects(sitePlatoons);
   run(async () => {
     const d = await api('admin_save_platoons', { platoons: sitePlatoons });
     if (!d.success) throw new Error(d.message || 'Could not save platoons');
+    renderSiteEditors();
     notify('Saved ' + d.saved + ' platoon(s) to Database! Live on /platoons/.');
   });
 };
-$('btnAddOrg').onclick = () => { readSiteEditors(); siteOrg.push({ chart: 'corps', tier: 'staff', role: 'Officer', name: '', sub: '', photo_url: '' }); renderSiteEditors(); };
 $('orgEdList').addEventListener('click', (e) => {
   const card = e.target.closest('.ed-card'); if (!card) return;
   const i = Number(card.dataset.oi);
-  if (e.target.classList.contains('og-del')) { readSiteEditors(); siteOrg.splice(i, 1); renderSiteEditors(); }
+  if (e.target.classList.contains('og-del')) { readSiteEditors(); siteOrg[i].sub = ''; siteOrg[i].name = ''; siteOrg[i].photo_url = ''; renderSiteEditors(); }
   else if (e.target.classList.contains('og-clr')) { readSiteEditors(); siteOrg[i].photo_url = ''; renderSiteEditors(); }
 });
 $('orgEdList').addEventListener('change', async (e) => {
@@ -1191,10 +1280,11 @@ $('orgEdList').addEventListener('change', async (e) => {
 });
 $('btnSaveOrg').onclick = () => {
   readSiteEditors();
+  const payload = siteOrg.concat([{ chart: 'meta', tier: 'meta', role: 'ORG_AY', name: orgAcademicYear, sub: '', photo_url: '' }]);
   run(async () => {
-    const d = await api('admin_save_org', { orgNodes: siteOrg });
+    const d = await api('admin_save_org', { orgNodes: payload });
     if (!d.success) throw new Error(d.message || 'Could not save org charts');
-    notify('Saved ' + d.saved + ' position(s) to Database! Live on /org-charts/.');
+    notify('Saved Org Charts & Academic Year (' + orgAcademicYear + ') to Database! Live on /org-charts/.');
   });
 };
 
@@ -1853,7 +1943,7 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
       byDesig.forEach((members, desig) => {
         const existing = sitePlatoons.find((pl) => (pl.name || '').trim().toLowerCase() === desig.toLowerCase());
         if (existing) existing.members = members;
-        else sitePlatoons.push({ company: 'Talisay', name: desig, leader: '', area: '', members });
+        else sitePlatoons.push({ company: 'Talisay', name: desig, leader: '', sergeant: '', members });
       });
       renderSiteEditors();
       render();

@@ -834,11 +834,12 @@ function adminSavePlatoons_(body) {
   const list = Array.isArray(body.platoons) ? body.platoons : [];
   supabaseRequest_(cfg, 'delete', '/rest/v1/platoons?id=gt.0', undefined, { Prefer: 'return=minimal' });
   const rows = list.map(function (p, i) {
+    const sgt = cleanName_(p.sergeant !== undefined ? p.sergeant : (String(p.area || '').indexOf('SGT:') === 0 ? String(p.area).slice(4) : '')).slice(0, 80);
     return {
       company: cleanName_(p.company || 'Alpha').slice(0, 40) || 'Alpha',
       name: cleanName_(p.name || 'Platoon').slice(0, 80) || 'Platoon',
       leader: cleanName_(p.leader || '').slice(0, 80),
-      area: cleanName_(p.area || '').slice(0, 80),
+      area: 'SGT:' + sgt,
       members: Array.isArray(p.members) ? p.members.map(cleanName_).filter(Boolean) : [],
       sort_order: i + 1
     };
@@ -858,7 +859,7 @@ function adminSaveOrg_(body) {
     const photo = String(o.photo_url || '').trim();
     const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo)) ? photo : '';
     return {
-      chart: o.chart === 'corps' ? 'corps' : 'instructors',
+      chart: o.chart === 'meta' ? 'meta' : (o.chart === 'corps' ? 'corps' : 'instructors'),
       tier: o.tier === 'top' ? 'top' : 'staff',
       role: cleanName_(o.role || '').slice(0, 80),
       name: cleanName_(o.name || '').slice(0, 80),
@@ -941,7 +942,7 @@ function adminSaveGrades_(body) {
   return { success: true, code: 'OK', saved: rows.length };
 }
 
-const GRADE_TEMPLATE_ID = '19b7twPDy72mdUEHioVA212uoSvjKld_W';
+const GRADE_TEMPLATE_ID = '1oDiyQqBheCL5c02TQCZf2mEdhpWYtK4PTa9VlIqeFx4';
 
 function colLetter_(zeroIdx) {
   let s = '', n = zeroIdx;

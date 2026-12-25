@@ -33,17 +33,20 @@
   h1, h2 { font-family:"Alfa Slab One", Georgia, serif; font-weight:400; color:var(--gold); line-height:1.1; text-shadow:2px 2px 0 #000; }
   h1 { margin:24px 0 8px; font-size:clamp(1.8rem,5vw,2.7rem); }
   h2 { margin:0 0 14px; font-size:1.35rem; }
-  .lead { color:var(--muted); margin:0 0 24px; max-width:44rem; }
+  .lead { color:var(--muted); margin:0 0 10px; max-width:44rem; }
+  .ay-badge { display:inline-block; margin:0 0 22px; padding:5px 14px; border-radius:99px; border:1px solid var(--gold); background:rgba(246,201,69,.14); color:var(--gold); font-size:.86rem; font-weight:700; letter-spacing:.04em; }
   .sec { margin-top:34px; padding-top:26px; border-top:1px solid var(--line); }
-  .org { display:grid; gap:16px; }
-  .org-tier { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
-  .org-tier.top { max-width:340px; margin:0 auto; width:100%; }
-  .org-node { background:rgba(13,49,24,.92); border:2px solid var(--line); border-radius:16px; padding:16px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .org-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:10px; }
+  .org-grid-staff { display:grid; grid-template-columns:repeat(5, minmax(140px, 1fr)); gap:14px; min-width:760px; }
+  .org-grid-corps { display:grid; grid-template-columns:repeat(10, minmax(66px, 1fr)); gap:14px 10px; min-width:760px; }
+  .org-node { background:rgba(13,49,24,.92); border:2px solid var(--line); border-radius:12px; padding:10px 8px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; }
   .org-node.cmd { border-color:var(--gold); background:linear-gradient(180deg, rgba(246,201,69,.16), rgba(13,49,24,.95)); }
-  .avatar { width:78px; height:78px; border-radius:50%; object-fit:cover; border:2px solid var(--gold); background:rgba(0,0,0,.35); display:grid; place-items:center; font-family:"Alfa Slab One", Georgia, serif; font-size:1.4rem; color:var(--gold); }
-  .org-node small { color:var(--gold); font-size:.76rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
-  .org-node b { color:#fff; font-size:1rem; }
-  .org-node span { color:var(--muted); font-size:.84rem; }
+  .org-node.vacant { border-style:dashed; opacity:.82; }
+  .avatar { width:76px; height:92px; border-radius:8px; object-fit:cover; border:2px solid var(--gold); background:rgba(0,0,0,.32); display:flex; align-items:center; justify-content:center; flex:none; }
+  .avatar.blank { border-color:var(--line); background:rgba(255,255,255,.05); }
+  .org-node b { color:#fff; font-size:.84rem; line-height:1.25; }
+  .org-node .vac-lbl { color:var(--muted); font-style:italic; font-weight:700; font-size:.84rem; }
+  .org-node small { color:var(--gold); font-size:.72rem; font-weight:700; line-height:1.25; }
   footer { text-align:center; color:var(--muted); font-size:.82rem; margin-top:52px; padding-top:22px; border-top:1px solid var(--line); }
   footer .f-links { display:flex; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:8px; }
   footer .f-links a { color:var(--gold); text-decoration:none; }
@@ -77,16 +80,17 @@
 <div class="shell">
 
   <h1>Organizational Charts</h1>
-  <p class="lead">CHMSU ROTC Unit Instructors &amp; Tactical Staff and the Corps of Cadets leadership, updated by Unit Admin.</p>
+  <p class="lead">CHMSU ROTC Unit Instructors &amp; Tactical Staff and the Corps of Cadets leadership.</p>
+  <div class="ay-badge" id="orgAyBadge">A.Y. 2026-2027</div>
 
   <section>
-    <h2>Instructors &amp; Tactical Staff</h2>
-    <div class="org" id="orgInstructors"></div>
+    <h2>Commandant and Staff</h2>
+    <div class="org-scroll"><div class="org-grid-staff" id="orgInstructors"></div></div>
   </section>
 
   <section class="sec">
     <h2>Corps of Cadets</h2>
-    <div class="org" id="orgCorps"></div>
+    <div class="org-scroll"><div class="org-grid-corps" id="orgCorps"></div></div>
   </section>
 
   <footer>
@@ -103,25 +107,63 @@
 <script src="/assets/brand.js"></script>
 <script>
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-const initials = (name) => String(name || '?').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'RO';
+const STAFF_LAYOUT = [
+  { role: 'Commandant, CHMSU ROTC Unit', col: '3', row: '1', top: true },
+  { role: 'Assistant Commandant', col: '3', row: '2', top: true },
+  { role: 'Admin NCO', col: '2', row: '3' },
+  { role: 'Operations NCO', col: '3', row: '3' },
+  { role: 'Operations NCO - FT', col: '4', row: '3' },
+  { role: 'S1/Admin Personnel/Tac NCO', col: '1', row: '4' },
+  { role: 'S2/Intelligence Personnel/Tac NCO', col: '2', row: '4' },
+  { role: 'S3/Opns & Plans Personnel/Tac NCO', col: '3', row: '4' },
+  { role: 'S4/Logistics Personnel/Tac NCO', col: '4', row: '4' },
+  { role: 'S7/CMO Officer/Tac NCO', col: '5', row: '4' },
+  { role: 'Deputy S1', col: '1', row: '5' },
+  { role: 'Deputy S3', col: '3', row: '5' }
+];
 
-function renderChart(elId, nodes) {
-  if (!nodes.length) {
-    document.getElementById(elId).innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:14px">No positions published yet.</div>';
-    return;
-  }
-  const tops = nodes.filter((n) => n.tier === 'top');
-  const staff = nodes.filter((n) => n.tier !== 'top');
-  const card = (n, isTop) => {
-    const pic = n.photo_url
-      ? '<img class="avatar" src="' + esc(n.photo_url) + '" alt="' + esc(n.name) + '">'
-      : '<div class="avatar">' + esc(initials(n.name)) + '</div>';
-    return '<div class="org-node' + (isTop ? ' cmd' : '') + '">' + pic +
-      '<small>' + esc(n.role) + '</small><b>' + esc(n.name) + '</b><span>' + esc(n.sub) + '</span></div>';
-  };
-  document.getElementById(elId).innerHTML =
-    (tops.length ? '<div class="org-tier top">' + tops.map((n) => card(n, true)).join('') + '</div>' : '') +
-    (staff.length ? '<div class="org-tier">' + staff.map((n) => card(n, false)).join('') + '</div>' : '');
+const CORPS_LAYOUT = [
+  { role: 'Battalion Corps Commander', col: '5 / span 2', row: '1', top: true },
+  { role: 'BN S1 Admin Officer', col: '1 / span 2', row: '2' },
+  { role: 'BN S2 Intelligence Officer', col: '3 / span 2', row: '2' },
+  { role: 'BN S3 Opns & Plans Officer', col: '5 / span 2', row: '2' },
+  { role: 'BN S4 Logistics Officer', col: '7 / span 2', row: '2' },
+  { role: 'BN S7 CMO Officer', col: '9 / span 2', row: '2' },
+  { role: 'Bravo Coy Commander', col: '3 / span 2', row: '3' },
+  { role: 'Alpha Coy Commander', col: '7 / span 2', row: '3' },
+  { role: 'Bravo Coy Guidon Bearer', col: '1 / span 2', row: '4' },
+  { role: 'Bravo Coy Ex-O', col: '3 / span 2', row: '4' },
+  { role: 'Alpha Coy Guidon Bearer', col: '7 / span 2', row: '4' },
+  { role: 'Alpha Coy Ex-O', col: '9 / span 2', row: '4' },
+  { role: 'Bravo 2nd Platoon Leader', col: '1 / span 2', row: '5' },
+  { role: 'Bravo 1st Platoon Leader', col: '3 / span 2', row: '5' },
+  { role: 'Alpha 2nd Platoon Leader', col: '5 / span 2', row: '5' },
+  { role: 'Alpha 1st Platoon Leader', col: '7 / span 2', row: '5' },
+  { role: 'Band Officer', col: '9 / span 2', row: '5' },
+  { role: 'Color Officer', col: '5 / span 2', row: '6' }
+];
+
+function renderChart(elId, layout, savedNodes) {
+  const byRole = new Map();
+  savedNodes.forEach((n) => {
+    const k = String(n.role || '').trim().toLowerCase();
+    if (k && !byRole.has(k)) byRole.set(k, n);
+  });
+  document.getElementById(elId).innerHTML = layout.map((slot) => {
+    const n = byRole.get(slot.role.toLowerCase()) || {};
+    const rank = String(n.sub || '').trim();
+    const name = String(n.name || '').trim();
+    const fullName = [rank, name].filter(Boolean).join(' ');
+    const vacant = !fullName;
+    const pic = (!vacant && n.photo_url)
+      ? '<img class="avatar" src="' + esc(n.photo_url) + '" alt="' + esc(fullName) + '">'
+      : '<div class="avatar blank" aria-hidden="true"></div>';
+    return '<div class="org-node' + (slot.top ? ' cmd' : '') + (vacant ? ' vacant' : '') + '" style="grid-column:' + slot.col + ';grid-row:' + slot.row + '">' +
+      pic +
+      (vacant ? '<span class="vac-lbl">Vacant</span>' : '<b>' + esc(fullName) + '</b>') +
+      '<small>' + esc(slot.role) + '</small>' +
+      '</div>';
+  }).join('');
 }
 
 (async function () {
@@ -133,8 +175,12 @@ function renderChart(elId, nodes) {
     if (res.ok) nodes = await res.json();
   } catch (_) {}
   if (!Array.isArray(nodes)) nodes = [];
-  renderChart('orgInstructors', nodes.filter((n) => n.chart === 'instructors'));
-  renderChart('orgCorps', nodes.filter((n) => n.chart === 'corps'));
+  const metaAy = nodes.find((n) => n.chart === 'meta' && n.role === 'ORG_AY');
+  if (metaAy && metaAy.name) {
+    document.getElementById('orgAyBadge').textContent = metaAy.name;
+  }
+  renderChart('orgInstructors', STAFF_LAYOUT, nodes.filter((n) => n.chart === 'instructors'));
+  renderChart('orgCorps', CORPS_LAYOUT, nodes.filter((n) => n.chart === 'corps'));
 })();
 </script>
 </body>

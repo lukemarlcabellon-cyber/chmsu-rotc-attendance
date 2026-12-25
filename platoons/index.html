@@ -110,17 +110,46 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
     return;
   }
 
-  const companies = ['All'].concat(Array.from(new Set(platoons.map((p) => p.company || 'Other'))));
+  const platoonRank = (name) => {
+    const s = String(name || '').trim();
+    if (/^alpha\s*1st/i.test(s)) return 0;
+    if (/^alpha\s*2nd/i.test(s)) return 1;
+    if (/^bravo\s*1st/i.test(s)) return 2;
+    if (/^bravo\s*2nd/i.test(s)) return 3;
+    return 4;
+  };
+  platoons = platoons
+    .map((p, idx) => ({ p, idx, r: platoonRank(p.name) }))
+    .sort((a, b) => (a.r - b.r) || (a.idx - b.idx))
+    .map((x) => x.p);
+
+  const normCo = (c) => {
+    const s = String(c || '').trim();
+    if (!s || /^n\/?a$/i.test(s) || /^other$/i.test(s)) return 'N/A';
+    if (/^alpha/i.test(s)) return 'Alpha';
+    if (/^bravo/i.test(s)) return 'Bravo';
+    if (/^hq/i.test(s)) return 'HQ';
+    return s;
+  };
+  const presentCos = new Set(platoons.map((p) => normCo(p.company)));
+  const coOrder = ['Alpha', 'Bravo', 'HQ', 'N/A'];
+  const extraCos = Array.from(presentCos).filter((c) => !coOrder.includes(c));
+  const companies = ['All'].concat(coOrder.filter((c) => presentCos.has(c)), extraCos);
   let active = 'All';
+  const getSgt = (p) => {
+    if (p.sergeant) return String(p.sergeant).trim();
+    const raw = String(p.area || '');
+    return raw.indexOf('SGT:') === 0 ? raw.slice(4).trim() : '';
+  };
   function draw() {
     document.getElementById('platoonTabs').innerHTML = companies.map((co) =>
-      '<button type="button" class="' + (co === active ? 'on' : '') + '" data-co="' + esc(co) + '">' + esc(co === 'All' ? 'All Companies' : co + ' Company') + '</button>'
+      '<button type="button" class="' + (co === active ? 'on' : '') + '" data-co="' + esc(co) + '">' + esc(co === 'All' ? 'All Companies' : co) + '</button>'
     ).join('');
-    const list = active === 'All' ? platoons : platoons.filter((p) => (p.company || 'Other') === active);
+    const list = active === 'All' ? platoons : platoons.filter((p) => normCo(p.company) === active);
     document.getElementById('platoonGrid').innerHTML = list.map((p) => {
       const mem = Array.isArray(p.members) ? p.members : [];
-      return '<article class="pcard"><div class="pcard-top"><h2>' + esc(p.name) + '</h2><span class="pcard-tag">' + esc(p.company) + '</span></div>' +
-        '<div class="meta"><b>Leader:</b> ' + esc(p.leader || 'TBA') + '<br><b>Area:</b> ' + esc(p.area || 'TBA') + '</div>' +
+      return '<article class="pcard"><div class="pcard-top"><h2>' + esc(p.name) + '</h2><span class="pcard-tag">' + esc(normCo(p.company)) + '</span></div>' +
+        '<div class="meta"><b>Platoon Leader:</b> ' + esc(p.leader || 'TBA') + '<br><b>Platoon Sergeant:</b> ' + esc(getSgt(p) || 'TBA') + '</div>' +
         (mem.length ? '<ul>' + mem.map((m) => '<li>' + esc(m) + '</li>').join('') + '</ul>' : '<div style="color:var(--muted);font-size:.86rem">No cadets listed yet.</div>') +
         '</article>';
     }).join('');
