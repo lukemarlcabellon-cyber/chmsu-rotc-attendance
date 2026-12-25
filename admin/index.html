@@ -330,7 +330,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
               </div>
               <div class="ge-group">
                 <span class="ge-group-lbl">Roster &amp; QR</span>
-                <button id="btnSync" type="button" title="Sync Google Sheet IDs/QR and mirror to Database">Sync Sheet &amp; Database</button>
+                <button id="btnSync" type="button" title="Reload Roster, Grades &amp; Attendance from Database">Refresh from Database</button>
                 <button id="btnPrint" type="button" title="Prints the selected cadets, or everyone matching the filter">Print QR Cards</button>
                 <button id="btnCsv" type="button" title="Download the current roster list as a CSV spreadsheet">Export CSV</button>
               </div>
@@ -338,7 +338,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
           </div>
 
           <details style="margin-bottom:10px" open>
-            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Add Cadets (1 or Many &mdash; Roster, Grades, Database &amp; Google Sheet)</summary>
+            <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:.88rem">Add Cadets (1 or Many &mdash; Roster, Grades &amp; Database)</summary>
             <div style="margin-top:10px">
               <textarea id="names" placeholder="One person per line:&#10;Ana Cruz&#10;Ana Cruz | Alpha 1st&#10;2026-0100 | Carla Reyes | Bravo 1st   (optional ID and Platoon)"></textarea>
               <div id="preview" aria-live="polite"></div>
@@ -939,7 +939,7 @@ async function addCadetsUnified() {
     } else if (failedList.length) {
       notify('Added ' + addedList.length + ', skipped ' + skippedList.length + ', failed ' + failedList.length + '.', 'err');
     } else {
-      notify('Added ' + addedList.length + ' cadet(s) to Database, Grades & Google Sheet.' + (skippedList.length ? ' Skipped ' + skippedList.length + ' duplicate(s).' : ''), skippedList.length ? 'warn' : '');
+      notify('Added ' + addedList.length + ' cadet(s) to Database (Roster & Grades).' + (skippedList.length ? ' Skipped ' + skippedList.length + ' duplicate(s).' : ''), skippedList.length ? 'warn' : '');
     }
   });
 }
@@ -965,7 +965,7 @@ async function removeMany(list) {
     gradeRows = gradeRows.filter((_, idx) => !rmIdx.has(idx));
     renderGrades();
   }
-  if (n || rmIdx.size) notify(`Removed ${rmIdx.size || n} cadet(s)` + (n ? ` (${n} from Google Sheet` + (rec ? `, ${rec} attendance rows` : '') + ')' : '') + '.');
+  if (n || rmIdx.size) notify(`Removed ${rmIdx.size || n} cadet(s)` + (n ? ` (${n} from Database` + (rec ? `, ${rec} attendance rows` : '') + ')' : '') + '.');
   if (n) await loadPeople();
 }
 async function downloadMany(list) {
@@ -1000,15 +1000,11 @@ window.addEventListener('afterprint', () => { $('printSheet').innerHTML = ''; })
 
 $('btnAdd').onclick = addCadetsUnified;
 $('btnSync').onclick = () => run(async () => {
-  notify('Syncing Google Sheet and Database...', 'warn');
-  const d = await api('admin_sync');
-  if (!d.success) return notify(d.message || 'Sheet sync failed', 'err');
-  const s = await api('admin_sync_supabase').catch(() => null);
-  if (s && s.success) { supaOk = true; updateSupaUi(); }
-  notify(`Sheet & Database synced: ${d.filledIds || 0} ID(s), ${d.qrRows || 0} QR row(s)` + (s && s.success ? `, ${s.cadetsSynced} mirrored to Database.` : '.'));
-  await loadPeople();
+  notify('Refreshing Roster, Grades & Attendance from Database...');
+  await Promise.all([loadPeople(), loadAttendance(), loadGrades(gradeSem)]);
   syncPlatoonsFromGrades();
   renderGrades();
+  notify('Database refreshed!');
 });
 $('btnPrint').onclick = printCards; $('bPrint').onclick = printCards;
 $('btnCsv').onclick = () => {

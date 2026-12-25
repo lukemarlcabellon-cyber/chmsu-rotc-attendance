@@ -110,18 +110,16 @@ function recordScan_(id, mode) {
   const lock = LockService.getScriptLock();   // Prevents two simultaneous scans from clobbering each other
   lock.waitLock(10000);
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
-    if (!sheet) throw new Error('Attendance sheet not found. Run setup() first.');
+    const cfg = supabaseConfig_();
+    if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured in Script Properties.' };
 
-    // 1) Look up the person
-    const name = lookupName_(ss, id);
-    if (!name) {
-      if (CONFIG.REQUIRE_ROSTER) {
-        return { success: false, code: 'NOT_REGISTERED', id: id, message: 'ID ' + id + ' is not registered.' };
-      }
+    // 1) Look up the person in Supabase cadets
+    const cadet = lookupCadet_(cfg, id);
+    if (!cadet && CONFIG.REQUIRE_ROSTER) {
+      return { success: false, code: 'NOT_REGISTERED', id: id, message: 'ID ' + id + ' is not registered.' };
     }
-    const fullName = name || id;
+    const fullName = (cadet && cadet.name) || id;
+    const platoon = (cadet && cadet.platoon) || '';
 
     // 2) Cooldown (stops an accidental double-scan from instantly timing the person out)
     const cache = CacheService.getScriptCache();
@@ -137,8 +135,8 @@ function recordScan_(id, mode) {
     const timeShort = Utilities.formatDate(now, CONFIG.TIMEZONE, 'hh:mm a');
     const hhmm = Utilities.formatDate(now, CONFIG.TIMEZONE, 'HH:mm');
 
-    // 3) Find today's row for this ID (scan from the bottom, newest first)
-    const found = findTodayRow_(sheet, id, today);
+    // 3) Find today's row for this ID in Supabase attendance
+    const found = findTodayAttendance_(cfg, id, today);
 
     // 3b) TIME OUT mode: only from CONFIG.TIMEOUT_FROM onwards, and only after a Time-In
     if (mode === 'OUT') {
@@ -155,7 +153,9 @@ function recordScan_(id, mode) {
                  timeIn: found.timeIn, timeOut: found.timeOut,
                  message: fullName + ', your Time-Out is already recorded.' };
       }
-      sheet.getRange(found.row, 6).setNumberFormat('@').setValue(timeSheet);   // column F = Time Out
+      supabaseRequest_(cfg, 'patch', '/rest/v1/attendance?cadet_id=eq.' + encodeURIComponent(id) + '&att_date=eq.' + encodeURIComponent(today), {
+        time_out: timeSheet
+      }, { Prefer: 'return=minimal' });
       cache.put(cacheKey, '1', CONFIG.COOLDOWN_SECONDS);
       return {
         success: true, code: 'OK', action: 'TIME_OUT',
@@ -167,9 +167,17 @@ function recordScan_(id, mode) {
     // 4a) No entry today -> TIME IN
     if (!found) {
       const status = hhmm > CONFIG.LATE_AFTER ? 'Late' : 'Present';
-      // Score: Late is always 3; on time starts at 5 and staff can lower it to 4 after the scan (setScore_)
       const score = status === 'Late' ? CONFIG.SCORE_LATE : CONFIG.SCORE_PERFECT;
-      sheet.appendRow([id, fullName, today, timeSheet, status, '', score]);   // F = Time Out (empty), G = Score
+      supabaseUpsert_(cfg, 'attendance', 'cadet_id,att_date', [{
+        cadet_id: id,
+        cadet_name: fullName,
+        platoon: platoon,
+        att_date: today,
+        time_in: timeSheet,
+        status: status,
+        time_out: '',
+        score: String(score)
+      }]);
       cache.put(cacheKey, '1', CONFIG.COOLDOWN_SECONDS);
       return {
         success: true, code: 'OK', action: 'TIME_IN',
@@ -189,29 +197,20 @@ function recordScan_(id, mode) {
   }
 }
 
-/** Returns {row, timeIn, status, timeOut} for today's entry of this ID, or null. */
-function findTodayRow_(sheet, id, today) {
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return null;
-  const numRows = Math.min(lastRow - 1, CONFIG.MAX_SCAN_ROWS);
-  const startRow = lastRow - numRows + 1;
-  const values = sheet.getRange(startRow, 1, numRows, 7).getDisplayValues();
-  for (let i = values.length - 1; i >= 0; i--) {
-    const r = values[i];
-    if (String(r[0]).trim().toLowerCase() === id.toLowerCase() && String(r[2]).trim() === today) {
-      return { row: startRow + i, timeIn: r[3], status: r[4], timeOut: String(r[5] || '').trim(), score: String(r[6] || '').trim() };
-    }
-  }
-  return null;
+function findTodayAttendance_(cfg, id, today) {
+  const rows = supabaseRequest_(cfg, 'get', '/rest/v1/attendance?cadet_id=eq.' + encodeURIComponent(id) + '&att_date=eq.' + encodeURIComponent(today) + '&select=*&limit=1') || [];
+  if (!rows.length) return null;
+  const r = rows[0];
+  return { id: r.id, timeIn: r.time_in || '', status: r.status || '', timeOut: String(r.time_out || '').trim(), score: String(r.score || '').trim() };
 }
 
-function lookupName_(ss, id) {
-  const ros = ss.getSheetByName(CONFIG.ROSTER_SHEET);
-  if (!ros || ros.getLastRow() < 2) return null;
-  const rows = ros.getRange(2, 1, ros.getLastRow() - 1, 2).getDisplayValues();
-  const target = id.toLowerCase();
-  for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i][0]).trim().toLowerCase() === target) return String(rows[i][1]).trim();
+function lookupCadet_(cfg, id) {
+  const rows = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?id=eq.' + encodeURIComponent(id) + '&select=id,name,platoon&limit=1') || [];
+  if (rows.length) return rows[0];
+  const all = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon') || [];
+  const t = String(id || '').trim().toLowerCase();
+  for (let i = 0; i < all.length; i++) {
+    if (String(all[i].id || '').trim().toLowerCase() === t) return all[i];
   }
   return null;
 }
@@ -235,16 +234,16 @@ function norm_(s) { return String(s == null ? '' : s).normalize('NFC').replace(/
 function resolveScan_(raw) {
   const text = String(raw || '').split('|')[0].replace(/\s+/g, ' ').trim();
   if (!text || text.length > 80) return { code: 'INVALID_QR', message: 'Unrecognized QR code.' };
-  const ros = rosterSheet_();
-  const last = lastDataRow_(ros);
-  const rows = last >= 2 ? ros.getRange(2, 1, last - 1, 2).getDisplayValues() : [];
+  const cfg = supabaseConfig_();
+  if (!cfg) return { code: 'NOT_CONFIGURED', message: 'Database is not configured.' };
+  const rows = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name') || [];
   const t = norm_(text);
-  const pick = function (r) { return { id: String(r[0]).trim(), name: String(r[1]).trim() }; };
+  const pick = function (r) { return { id: String(r.id).trim(), name: String(r.name).trim() }; };
 
-  const byId = rows.filter(function (r) { return String(r[0]).trim() && norm_(r[0]) === t; });
+  const byId = rows.filter(function (r) { return String(r.id || '').trim() && norm_(r.id) === t; });
   if (byId.length) return pick(byId[0]);
 
-  const byName = rows.filter(function (r) { return String(r[0]).trim() && norm_(r[1]) === t; });
+  const byName = rows.filter(function (r) { return String(r.id || '').trim() && norm_(r.name) === t; });
   if (byName.length === 1) return pick(byName[0]);
   if (byName.length > 1) return { code: 'AMBIGUOUS', message: 'More than one cadet is named ' + text + '. See your officer.' };
 
@@ -317,14 +316,17 @@ function setScore_(body) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sheet = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
+    const cfg = supabaseConfig_();
+    if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured.' };
     const today = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
-    const found = findTodayRow_(sheet, id, today);
-    const name = lookupName_(ss, id) || id;
+    const found = findTodayAttendance_(cfg, id, today);
+    const cadet = lookupCadet_(cfg, id);
+    const name = (cadet && cadet.name) || id;
     if (!found) return { success: false, code: 'NO_TIME_IN', id: id, name: name, message: 'Scan the QR first. ' + name + ' has no Time-In today.' };
     if (/late/i.test(found.status)) return { success: false, code: 'LATE_LOCKED', id: id, name: name, message: 'Late arrivals are always scored ' + CONFIG.SCORE_LATE + '.' };
-    sheet.getRange(found.row, 7).setValue(score);   // column G = Score
+    supabaseRequest_(cfg, 'patch', '/rest/v1/attendance?cadet_id=eq.' + encodeURIComponent(id) + '&att_date=eq.' + encodeURIComponent(today), {
+      score: String(score)
+    }, { Prefer: 'return=minimal' });
     return { success: true, code: 'OK', action: 'SCORE_SET', id: id, name: name, score: score };
   } finally {
     lock.releaseLock();
@@ -336,34 +338,33 @@ function setScore_(body) {
 function publicSearch_(q) {
   q = String(q || '').replace(/\s+/g, ' ').trim().toLowerCase();
   if (q.length < 3) return { success: false, code: 'SHORT', message: 'Type at least 3 letters.' };
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured.' };
   const words = q.split(' ');
-  const ros = rosterSheet_();
-  const last = lastDataRow_(ros);
+  const longest = words.slice().sort(function (a, b) { return b.length - a.length; })[0];
   const people = [];
-  if (last >= 2) {
-    const rows = ros.getRange(2, 1, last - 1, 2).getDisplayValues();
-    for (let i = 0; i < rows.length && people.length < 8; i++) {
-      const id = String(rows[i][0]).trim(), name = String(rows[i][1]).trim();
-      if (!id || !name) continue;
-      const lower = name.toLowerCase();
-      if (words.every(function (w) { return lower.indexOf(w) !== -1; })) people.push({ id: id, name: name });
+  const seen = {};
+
+  const cadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name&name=ilike.*' + encodeURIComponent(longest) + '*&order=id.asc&limit=60') || [];
+  for (let i = 0; i < cadets.length && people.length < 8; i++) {
+    const id = String(cadets[i].id || '').trim(), name = String(cadets[i].name || '').trim();
+    if (!id || !name) continue;
+    const lower = name.toLowerCase();
+    if (words.every(function (w) { return lower.indexOf(w) !== -1; })) {
+      seen[lower] = true;
+      people.push({ id: id, name: name });
     }
   }
-  if (people.length < 8 && supabaseConfig_()) {
+  if (people.length < 8) {
     try {
-      const seen = {};
-      people.forEach(function (p) { seen[p.name.toLowerCase()] = true; });
-      const longest = words.slice().sort(function (a, b) { return b.length - a.length; })[0];
-      const res = supabaseRequest_('GET', '/rest/v1/cadet_grades?select=nr,name&name=ilike.*' + encodeURIComponent(longest) + '*&limit=60');
-      if (Array.isArray(res)) {
-        for (let i = 0; i < res.length && people.length < 8; i++) {
-          const nm = String(res[i].name || '').trim();
-          const lower = nm.toLowerCase();
-          if (!nm || seen[lower]) continue;
-          if (words.every(function (w) { return lower.indexOf(w) !== -1; })) {
-            seen[lower] = true;
-            people.push({ id: String(res[i].nr || 'CADET'), name: nm });
-          }
+      const res = supabaseRequest_(cfg, 'get', '/rest/v1/cadet_grades?select=nr,name&name=ilike.*' + encodeURIComponent(longest) + '*&limit=60') || [];
+      for (let i = 0; i < res.length && people.length < 8; i++) {
+        const nm = String(res[i].name || '').trim();
+        const lower = nm.toLowerCase();
+        if (!nm || seen[lower]) continue;
+        if (words.every(function (w) { return lower.indexOf(w) !== -1; })) {
+          seen[lower] = true;
+          people.push({ id: String(res[i].nr || 'CADET'), name: nm });
         }
       }
     } catch (_) {}
@@ -448,66 +449,18 @@ function verifySupabaseGoogleAdmin_(cfg, accessToken) {
 }
 
 function adminList_() {
-  const ros = rosterSheet_();
-  const last = lastDataRow_(ros);
-  const people = [];
-  if (last >= 2) {
-    ros.getRange(2, 1, last - 1, 4).getDisplayValues().forEach(function (r, i) {
-      if (String(r[0]).trim() || String(r[1]).trim()) {
-        people.push({ id: String(r[0]).trim(), name: String(r[1]).trim(), platoon: String(r[3] || '').trim(), row: i + 2 });
-      }
-    });
-  }
   const cfg = supabaseConfig_();
-  if (cfg) {
-    const dbCadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon&order=id.asc') || [];
-    const seenIds = new Set(people.map(function (p) { return p.id.toLowerCase(); }));
-    dbCadets.forEach(function (c) {
-      const id = String(c.id || '').trim();
-      if (id && !seenIds.has(id.toLowerCase())) {
-        seenIds.add(id.toLowerCase());
-        people.push({ id: id, name: String(c.name || '').trim(), platoon: String(c.platoon || '').trim() });
-      }
-    });
-  }
-  return { success: true, code: 'OK', people: people, supabaseConfigured: !!cfg };
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured in Script Properties.' };
+  const dbCadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon&order=id.asc') || [];
+  const people = dbCadets.map(function (c) {
+    return { id: String(c.id || '').trim(), name: String(c.name || '').trim(), platoon: String(c.platoon || '').trim() };
+  }).filter(function (p) { return p.id && p.name; });
+  return { success: true, code: 'OK', people: people, supabaseConfigured: true };
 }
 
-/** body.people = [{name:"Ana Cruz"}, {id:"2026-0100", name:"Ben Lee"}]. Blank id = auto-generate (YYYY-0001...). */
+/** Legacy alias: delegates to unified Supabase-only adminAddCadets_. */
 function adminAdd_(body) {
-  const list = body.people;
-  if (!Array.isArray(list) || !list.length) {
-    return { success: false, code: 'NO_DATA', message: 'Nothing to add.' };
-  }
-  if (list.length > ADMIN.MAX_BATCH) {
-    return { success: false, code: 'TOO_MANY', message: 'Add at most ' + ADMIN.MAX_BATCH + ' people at a time.' };
-  }
-  const ros = rosterSheet_();
-  const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
-  let seq = rosterMaxSeq_(ros, year);
-  const existing = rosterIdSet_(ros);
-  let row = lastDataRow_(ros) + 1;
-  const added = [], skipped = [];
-
-  list.forEach(function (p) {
-    const name = cleanName_(p && p.name);
-    if (!name) { skipped.push({ name: String((p && p.name) || ''), reason: 'Empty name' }); return; }
-    let id = String((p && p.id) || '').trim();
-    if (id) {
-      if (!ID_RE.test(id)) { skipped.push({ name: name, reason: 'Invalid ID "' + id + '" (use letters, numbers, - _ .)' }); return; }
-      if (existing.has(id.toLowerCase())) { skipped.push({ name: name, reason: 'ID ' + id + ' already exists' }); return; }
-    } else {
-      do { seq++; id = year + '-' + pad4_(seq); } while (existing.has(id.toLowerCase()));
-    }
-    const platoon = cleanName_(p && p.platoon || '').slice(0, 40);
-    writeRosterRow_(ros, row, id, name, platoon);
-    existing.add(id.toLowerCase());
-    added.push({ id: id, name: name, platoon: platoon, row: row });
-    row++;
-  });
-
-  if (added.length) ros.setColumnWidth(3, ADMIN.COL_WIDTH);
-  return { success: true, code: 'OK', added: added, skipped: skipped };
+  return adminAddCadets_(body);
 }
 
 function adminAddCadets_(body) {
@@ -627,7 +580,7 @@ function adminAddCadets_(body) {
     return { success: true, code: 'OK', added: [], skipped: skipped, failed: failed, sheetError: '' };
   }
 
-  // 1. Save to Database first (public.cadets + public.cadet_grades)
+  // Save to Database (public.cadets + public.cadet_grades)
   try {
     supabaseRequest_(cfg, 'post', '/rest/v1/cadets?on_conflict=id', cadetRows, { Prefer: 'resolution=merge-duplicates,return=minimal' });
     if (gradeRowsToInsert.length) {
@@ -638,112 +591,33 @@ function adminAddCadets_(body) {
     return { success: false, code: 'DB_ERROR', message: 'Database save failed: ' + dbErr.message, added: [], skipped: skipped, failed: failed };
   }
 
-  // 2. Write to Google Sheet Roster (keep DB records even if Google Sheet fails)
-  let sheetError = '';
-  try {
-    if (!ros) ros = rosterSheet_();
-    let row = lastDataRow_(ros) + 1;
-    added.forEach(function (a) {
-      writeRosterRow_(ros, row, a.id, a.name, a.platoon);
-      a.row = row;
-      row++;
-    });
-    ros.setColumnWidth(3, ADMIN.COL_WIDTH);
-  } catch (shErr) {
-    sheetError = shErr && shErr.message ? shErr.message : String(shErr);
-  }
-
-  return { success: true, code: 'OK', added: added, skipped: skipped, failed: failed, sheetError: sheetError };
+  return { success: true, code: 'OK', added: added, skipped: skipped, failed: failed };
 }
 
-/** body.id = ID to remove from Roster. body.deleteHistory = true also removes its rows from Attendance. */
+/** body.id = ID to remove from Database Roster (+ optionally Attendance). */
 function adminDelete_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured in Script Properties.' };
   const id = String(body.id || '').trim();
   if (!id) return { success: false, code: 'NO_ID', message: 'No ID given.' };
-  const ros = rosterSheet_();
-  const last = lastDataRow_(ros);
-  let rowNum = 0, name = '';
-  if (last >= 2) {
-    const vals = ros.getRange(2, 1, last - 1, 2).getDisplayValues();
-    for (let i = 0; i < vals.length; i++) {
-      if (String(vals[i][0]).trim().toLowerCase() === id.toLowerCase()) { rowNum = i + 2; name = String(vals[i][1]).trim(); break; }
-    }
-  }
-  if (!rowNum) return { success: false, code: 'NOT_FOUND', message: 'ID ' + id + ' is not in the Roster.' };
-  ros.deleteRow(rowNum);   // QR formulas in the rows below re-point automatically
+  const found = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?id=eq.' + encodeURIComponent(id) + '&select=id,name&limit=1') || [];
+  if (!found.length) return { success: false, code: 'NOT_FOUND', message: 'ID ' + id + ' is not in the Roster.' };
+  const name = String(found[0].name || '').trim();
+  supabaseRequest_(cfg, 'delete', '/rest/v1/cadets?id=eq.' + encodeURIComponent(id), undefined, { Prefer: 'return=minimal' });
 
   let historyDeleted = 0;
   if (body.deleteHistory) {
-    const att = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONFIG.ATTENDANCE_SHEET);
-    if (att && att.getLastRow() >= 2) {
-      const ids = att.getRange(2, 1, att.getLastRow() - 1, 1).getDisplayValues();
-      for (let i = ids.length - 1; i >= 0; i--) {          // bottom-up so row numbers stay valid
-        if (String(ids[i][0]).trim().toLowerCase() === id.toLowerCase()) { att.deleteRow(i + 2); historyDeleted++; }
-      }
+    const attRows = supabaseRequest_(cfg, 'get', '/rest/v1/attendance?cadet_id=eq.' + encodeURIComponent(id) + '&select=id') || [];
+    historyDeleted = attRows.length;
+    if (historyDeleted) {
+      supabaseRequest_(cfg, 'delete', '/rest/v1/attendance?cadet_id=eq.' + encodeURIComponent(id), undefined, { Prefer: 'return=minimal' });
     }
   }
   return { success: true, code: 'OK', deleted: { id: id, name: name }, historyDeleted: historyDeleted };
 }
 
-/** Fills a missing ID for every named row, and (re)writes the QR formula + sizing for every row with an ID. */
 function adminSync_() {
-  const ros = rosterSheet_();
-  let last = lastDataRow_(ros);
-
-  // Pull any Supabase-only cadets into Google Sheet without duplicates (handles retry after Sheet failure)
-  const cfg = supabaseConfig_();
-  let pushedFromDb = 0;
-  if (cfg) {
-    const dbCadets = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?select=id,name,platoon&order=id.asc') || [];
-    const existingIds = rosterIdSet_(ros);
-    const existingNames = new Set();
-    if (last >= 2) {
-      ros.getRange(2, 2, last - 1, 1).getDisplayValues().forEach(function (r) {
-        const nm = cleanName_(r[0] || '').toLowerCase();
-        if (nm) existingNames.add(nm);
-      });
-    }
-    let nextRow = Math.max(2, last + 1);
-    dbCadets.forEach(function (c) {
-      const id = String(c.id || '').trim();
-      const name = cleanName_(c.name || '');
-      if (!id || !name) return;
-      if (existingIds.has(id.toLowerCase()) || existingNames.has(name.toLowerCase())) return;
-      writeRosterRow_(ros, nextRow, id, name, cleanName_(c.platoon || ''));
-      existingIds.add(id.toLowerCase());
-      existingNames.add(name.toLowerCase());
-      nextRow++;
-      pushedFromDb++;
-    });
-    last = lastDataRow_(ros);
-  }
-
-  if (last < 2) return { success: true, code: 'OK', filledIds: 0, qrRows: 0, pushedFromDb: 0, message: 'Roster is empty.' };
-  const n = last - 1;
-  const vals = ros.getRange(2, 1, n, 2).getDisplayValues();
-  const year = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
-  let seq = rosterMaxSeq_(ros, year);
-  const existing = rosterIdSet_(ros);
-  let filled = 0, qr = 0;
-  const ids = [], forms = [];
-
-  vals.forEach(function (r, i) {
-    let id = String(r[0]).trim();
-    const name = cleanName_(r[1]);
-    if (!id && name) {
-      do { seq++; id = year + '-' + pad4_(seq); } while (existing.has(id.toLowerCase()));
-      existing.add(id.toLowerCase());
-      filled++;
-    }
-    ids.push([id]);
-    if (id) { forms.push([qrFormula_(i + 2)]); qr++; } else { forms.push(['']); }
-  });
-
-  ros.getRange(2, 1, n, 1).setNumberFormat('@').setValues(ids);
-  ros.getRange(2, 3, n, 1).setFormulas(forms);
-  ros.setRowHeights(2, n, ADMIN.ROW_HEIGHT);
-  ros.setColumnWidth(3, ADMIN.COL_WIDTH);
-  return { success: true, code: 'OK', filledIds: filled, qrRows: qr };
+  return { success: true, code: 'OK', filledIds: 0, qrRows: 0, message: 'Database is the single source of truth.' };
 }
 
 /**
@@ -832,86 +706,67 @@ function writeRosterRow_(ros, row, id, name, platoon) {
 
 // ---- Platoon, Attendance & Grades, and Supabase Hybrid Mirror ----
 function adminSetPlatoon_(body) {
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured in Script Properties.' };
   const id = String(body.id || '').trim();
   const platoon = cleanName_(body.platoon || '').slice(0, 40);
   if (!id) return { success: false, code: 'NO_ID', message: 'No ID given.' };
-  const ros = rosterSheet_();
-  const last = lastDataRow_(ros);
-  if (last >= 2) {
-    const ids = ros.getRange(2, 1, last - 1, 1).getDisplayValues();
-    for (let i = 0; i < ids.length; i++) {
-      if (String(ids[i][0]).trim() === id) {
-        if (!String(ros.getRange(1, 4).getDisplayValue()).trim()) {
-          ros.getRange(1, 4).setValue('Platoon').setFontWeight('bold').setBackground('#188038').setFontColor('#ffffff');
-        }
-        ros.getRange(i + 2, 4).setNumberFormat('@').setValue(platoon);
-        return { success: true, code: 'OK', id: id, platoon: platoon };
-      }
-    }
-  }
-  return { success: false, code: 'NOT_FOUND', message: 'Cadet ID not found.' };
+  const found = supabaseRequest_(cfg, 'get', '/rest/v1/cadets?id=eq.' + encodeURIComponent(id) + '&select=id,name&limit=1') || [];
+  if (!found.length) return { success: false, code: 'NOT_FOUND', message: 'Cadet ID not found.' };
+  supabaseRequest_(cfg, 'patch', '/rest/v1/cadets?id=eq.' + encodeURIComponent(id), { platoon: platoon }, { Prefer: 'return=minimal' });
+  return { success: true, code: 'OK', id: id, platoon: platoon };
 }
 
 function adminAttendance_(body) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const att = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
-  const ros = rosterSheet_();
-  const platoonById = {};
-  const nameById = {};
-  const rLast = lastDataRow_(ros);
-  if (rLast >= 2) {
-    ros.getRange(2, 1, rLast - 1, 4).getDisplayValues().forEach(function (r) {
-      const id = String(r[0]).trim();
-      if (id) { platoonById[id] = String(r[3] || '').trim(); nameById[id] = String(r[1] || '').trim(); }
-    });
-  }
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured in Script Properties.' };
   const from = String(body.dateFrom || '').trim();
   const to = String(body.dateTo || '').trim();
   const today = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
-  const records = [];
-  if (att && att.getLastRow() >= 2) {
-    const vals = att.getRange(2, 1, att.getLastRow() - 1, 7).getDisplayValues();
-    for (let i = vals.length - 1; i >= 0; i--) {
-      const r = vals[i];
-      const dt = String(r[2] || '').trim();
-      if (!dt) continue;
-      if (from && dt < from) continue;
-      if (to && dt > to) continue;
-      const cid = String(r[0] || '').trim();
-      records.push({
-        row: i + 2,
-        id: cid,
-        name: String(r[1] || nameById[cid] || '').trim(),
-        platoon: platoonById[cid] || '',
-        date: dt,
-        timeIn: String(r[3] || '').trim(),
-        status: String(r[4] || '').trim(),
-        timeOut: String(r[5] || '').trim(),
-        score: String(r[6] || '').trim()
-      });
-    }
-  }
-  return { success: true, code: 'OK', today: today, records: records, supabaseConfigured: !!supabaseConfig_() };
+  let q = '/rest/v1/attendance?select=*&order=att_date.desc,id.desc';
+  if (from) q += '&att_date=gte.' + encodeURIComponent(from);
+  if (to) q += '&att_date=lte.' + encodeURIComponent(to);
+  const rows = supabaseRequest_(cfg, 'get', q) || [];
+  const records = rows.map(function (r) {
+    return {
+      row: r.id,
+      id: String(r.cadet_id || '').trim(),
+      name: String(r.cadet_name || '').trim(),
+      platoon: String(r.platoon || '').trim(),
+      date: String(r.att_date || '').trim(),
+      timeIn: String(r.time_in || '').trim(),
+      status: String(r.status || '').trim(),
+      timeOut: String(r.time_out || '').trim(),
+      score: String(r.score || '').trim()
+    };
+  });
+  return { success: true, code: 'OK', today: today, records: records, supabaseConfigured: true };
 }
 
 function adminAttEdit_(body) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const att = ss.getSheetByName(CONFIG.ATTENDANCE_SHEET);
-  if (!att) return { success: false, code: 'NO_SHEET', message: 'Attendance sheet not found.' };
-  const row = parseInt(body.row, 10);
+  const cfg = supabaseConfig_();
+  if (!cfg) return { success: false, code: 'NOT_CONFIGURED', message: 'Database is not configured in Script Properties.' };
+  const rowId = parseInt(body.row, 10);
   const status = cleanName_(body.status || '').slice(0, 30);
   const timeIn = String(body.timeIn || '').trim().slice(0, 20);
   const timeOut = String(body.timeOut || '').trim().slice(0, 20);
   const score = String(body.score === undefined ? '' : body.score).trim().slice(0, 10);
-  if (row >= 2 && row <= att.getLastRow()) {
-    att.getRange(row, 4, 1, 4).setValues([[timeIn, status, timeOut, score]]);
+  if (rowId > 0) {
+    supabaseRequest_(cfg, 'patch', '/rest/v1/attendance?id=eq.' + rowId, {
+      time_in: timeIn, status: status, time_out: timeOut, score: score
+    }, { Prefer: 'return=minimal' });
     return { success: true, code: 'OK' };
   }
   const id = String(body.id || '').trim();
   const date = String(body.date || '').trim();
-  const name = lookupName_(ss, id) || cleanName_(body.name || '');
   if (!id || !date) return { success: false, code: 'BAD_ROW', message: 'Invalid attendance row.' };
-  att.appendRow([id, name, date, timeIn, status, timeOut, score]);
+  const cadet = lookupCadet_(cfg, id);
+  const name = (cadet && cadet.name) || cleanName_(body.name || '');
+  const platoon = (cadet && cadet.platoon) || '';
+  supabaseUpsert_(cfg, 'attendance', 'cadet_id,att_date', [{
+    cadet_id: id, cadet_name: name, platoon: platoon, att_date: date,
+    time_in: timeIn, status: status, time_out: timeOut, score: score
+  }]);
   return { success: true, code: 'OK' };
 }
 
