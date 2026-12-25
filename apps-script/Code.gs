@@ -857,7 +857,7 @@ function adminSaveOrg_(body) {
   supabaseRequest_(cfg, 'delete', '/rest/v1/org_nodes?id=gt.0', undefined, { Prefer: 'return=minimal' });
   const rows = list.map(function (o, i) {
     const photo = String(o.photo_url || '').trim();
-    const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo)) ? photo : '';
+    const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo) || /^\/assets\//i.test(photo)) ? photo : '';
     return {
       chart: o.chart === 'meta' ? 'meta' : (o.chart === 'corps' ? 'corps' : 'instructors'),
       tier: String(o.tier || '').indexOf('top') === 0 ? (o.has_label ? 'top_lbl' : 'top') : (o.has_label ? 'staff_lbl' : 'staff'),
@@ -881,7 +881,7 @@ function adminSaveActivities_(body) {
   supabaseRequest_(cfg, 'delete', '/rest/v1/activities?id=gt.0', undefined, { Prefer: 'return=minimal' });
   const rows = list.map(function (a, i) {
     const photo = String(a.photo_url || '').trim();
-    const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo)) ? photo : '';
+    const safePhoto = (/^data:image\/(png|jpeg|webp);base64,/i.test(photo) || /^https?:\/\//i.test(photo) || /^\/assets\//i.test(photo)) ? photo : '';
     const fb = String(a.fb_url || '').trim();
     const safeFb = /^https?:\/\//i.test(fb) ? fb : '';
     return {
