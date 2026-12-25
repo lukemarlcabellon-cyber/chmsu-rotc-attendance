@@ -321,13 +321,13 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 
             <div class="ge-bar">
               <div class="ge-group">
-                <span class="ge-group-lbl">Excel</span>
+                <span class="ge-group-lbl">Excel / Sheets</span>
                 <label class="btn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px">
                   Import Excel (.xlsx)
                   <input id="gImportFile" type="file" accept=".xlsx,.xls" hidden>
                 </label>
-                <button type="button" id="gTemplate" title="Download an Excel template pre-filled with cadet names &amp; attendance from the Database">Download Template</button>
-                <button type="button" id="gExport" class="good">Export Exact Excel (.xlsx)</button>
+                <button type="button" id="gGenSheet" class="good">Generate Google Sheet</button>
+                <a id="gSheetLink" href="#" target="_blank" rel="noopener" class="btn" style="display:none;text-decoration:none">Open Google Sheet &#8599;</a>
               </div>
               <div class="ge-group">
                 <span class="ge-group-lbl">Roster &amp; QR</span>
@@ -510,7 +510,6 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 // ======================== CONFIGURATION ========================
 const API_URL = 'https://script.google.com/macros/s/AKfycbyfLSkMLp22g6Rpw7zKJskTm7VAp0VJSIWLacMIBQ01L1Zn7og-LxXql5D_JwC5dozU8w/exec';   // same /exec URL used by index.html
@@ -1268,7 +1267,7 @@ if (API_URL.startsWith('PASTE_')) $('cfgWarn').style.display = 'block';
 sb.auth.onAuthStateChange((_ev, session) => { if (session && $('app').hidden) enterAdmin(session); });
 sb.auth.getSession().then(({ data }) => { if (data && data.session && !API_URL.startsWith('PASTE_')) enterAdmin(data.session); });
 
-// ===== GRADE ENCODING (1ST / 2ND SEM + EXACT EXCEL EXPORT) =====
+// ===== GRADE ENCODING (1ST / 2ND SEM + GOOGLE SHEET EXPORT) =====
 const DEFAULT_GRADE_DATES = ['8/29/26','9/5/26','9/12/26','9/19/26','9/26/26','10/3/26','10/10/26','10/17/26'];
 const DEFAULT_SESSION_TYPES = ['Time-in & Time-out','Time-in & Time-out','Time-in & Time-out','Time-in & Time-out','Time-in Only','Time-in & Time-out','Time-in & Time-out','Time-in & Time-out'];
 const DEFAULT_COL_LABELS = { nr: 'NR', name: 'NAMES', designation: 'Designation', gender: 'GENDER', course: 'COURSE', att: 'Att', attAvg: 'Att Avg', demSum: 'Dem Sum', demAvg: 'Dem Avg', midterm: 'MID TERM', endterm: 'END TERM', examAvg: 'Exam Avg', grade: 'GRADES' };
@@ -1906,397 +1905,35 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
   }
 };
 
-if ($('gTemplate')) $('gTemplate').onclick = () => {
-  if (typeof XLSX === 'undefined') return toast('Excel library not loaded', false);
-  const baseList = people.length
-    ? people.map((p, idx) => normGradeRow({ nr: idx + 1, name: p.name, designation: p.platoon || '' }, idx))
-    : gradeRows.map((r, idx) => normGradeRow({ nr: r.nr || idx + 1, name: r.name, designation: r.designation, gender: r.gender, course: r.course }, idx));
-  if (!baseList.length) return toast('No cadets found in Database Roster yet.', false);
-
-  // Dates start blank until there is QR attendance activity for this semester
-  const n = Math.max(8, gradeDates.length || 8);
-  const tmplDates = new Array(n).fill('');
-  const scannedDates = getScannedDatesForSem(gradeSem);
-  scannedDates.forEach((sd, idx) => { if (idx < tmplDates.length) tmplDates[idx] = sd; });
-
-  // Fill attendance from Live Attendance scans matching those scanned dates
-  const dateMap = new Map();
-  tmplDates.forEach((d, k) => { const key = normDateKey(d); if (key) dateMap.set(key, k); });
-  const byName = new Map(baseList.map(r => [r.name.trim().toLowerCase(), r]));
-  attRecords.forEach((rec) => {
-    if (!isDateInSem(rec.date, gradeSem) || rec.timeIn === 'Excel Import') return;
-    const k = dateMap.get(normDateKey(rec.date));
-    const gr = rec.name ? byName.get(rec.name.trim().toLowerCase()) : null;
-    if (k !== undefined && gr && !/absent/i.test(rec.status || '')) {
-      gr.attendance[k] = true;
-    }
-  });
-  exportGradeWorkbook(baseList, true, tmplDates);
-};
-
-if ($('gExport')) $('gExport').onclick = () => {
-  if (typeof XLSX === 'undefined') return toast('Excel library not loaded', false);
-  if (!gradeRows.length) return toast('No cadet grade rows to export', false);
-  exportGradeWorkbook(gradeRows, false, gradeDates);
-};
-
-function exportGradeWorkbook(sourceRows, isTemplate, activeDates) {
-  const datesUsed = Array.isArray(activeDates) ? activeDates : gradeDates;
-
-  gradeAy = ($('gAy').value || '2026-2027').trim();
-  const semLabel = gradeSem === '2nd' ? '2ND SEMESTER' : '1ST SEMESTER';
-  const semShort = gradeSem === '2nd' ? '2ND_SEM' : '1ST_SEM';
-  const msLabel = gradeSem === '2nd' ? 'MS2' : 'MS1';
-  const ws1 = {};
-
-  const thinBorder = {
-    top: { style: 'thin', color: { rgb: '000000' } },
-    bottom: { style: 'thin', color: { rgb: '000000' } },
-    left: { style: 'thin', color: { rgb: '000000' } },
-    right: { style: 'thin', color: { rgb: '000000' } }
-  };
-  const baseFont = { name: 'Arial', sz: 12, color: { rgb: '000000' } };
-  const narrowFont = { name: 'Arial Narrow', sz: 12, color: { rgb: '000000' } };
-  const boldFont = { name: 'Arial', sz: 12, bold: true, color: { rgb: '000000' } };
-  const hdrStyle = (rot) => ({
-    font: boldFont,
-    border: thinBorder,
-    alignment: { horizontal: 'center', vertical: 'center', wrapText: true, ...(rot ? { textRotation: rot } : {}) }
-  });
-  const dataStyle = (align, extra = {}) => ({
-    font: extra.font || (extra.bold ? boldFont : baseFont),
-    border: thinBorder,
-    alignment: { horizontal: align || 'center', vertical: 'center' },
-    fill: { patternType: 'solid', fgColor: { rgb: extra.fill || 'F3F3F3' } },
-    ...(extra.numFmt ? { numFmt: extra.numFmt } : {})
-  });
-
-  const setCell = (ws, addr, v, t, f, s) => {
-    if (f) ws[addr] = { t: t || 'n', f, ...(s ? { s } : {}) };
-    else if (v !== '' && v != null) ws[addr] = { t: t || (typeof v === 'number' ? 'n' : typeof v === 'boolean' ? 'b' : 's'), v, ...(s ? { s } : {}) };
-    else if (s) ws[addr] = { t: 's', v: '', s };
-  };
-
-  const n = Math.max(1, datesUsed.length || 8);
-  const attStartC = 5;
-  const attCountC = attStartC + n;
-  const attAvgC = attCountC + 1;
-  const demStartC = attAvgC + 1;
-  const demSumC = demStartC + n;
-  const demAvgC = demSumC + 1;
-  const blankZ = demAvgC + 1;
-  const midC = blankZ + 1;
-  const endC = midC + 1;
-  const examAvgC = endC + 1;
-  const gradeC = examAvgC + 1;
-
-  const colL = (c) => XLSX.utils.encode_col(c);
-
-  // Pre-fill header grid (rows 1-3, cols A..gradeC) so every cell & merged border renders cleanly
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c <= gradeC; c++) {
-      setCell(ws1, XLSX.utils.encode_cell({ r, c }), '', 's', null, hdrStyle(0));
-    }
-  }
-
-  setCell(ws1, 'A1', `${semLabel} AY ${gradeAy}`, 's', null, {
-    font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '000000' } },
-    border: thinBorder,
-    alignment: { horizontal: 'center', vertical: 'center' }
-  });
-  setCell(ws1, `${colL(attCountC)}1`, 'ATTENDANCE', 's', null, hdrStyle(90));
-  setCell(ws1, `${colL(attAvgC)}1`, 'Average', 's', null, hdrStyle(90));
-  setCell(ws1, `${colL(demAvgC)}1`, 'Average', 's', null, hdrStyle(90));
-  setCell(ws1, `${colL(examAvgC)}1`, 'Average', 's', null, hdrStyle(90));
-
-  setCell(ws1, `${colL(attStartC)}2`, 'ATTENDANCE', 's', null, hdrStyle(0));
-  setCell(ws1, `${colL(demStartC)}2`, 'DEMERIT', 's', null, hdrStyle(0));
-  setCell(ws1, `${colL(midC)}2`, 'EXAM', 's', null, hdrStyle(0));
-
-  [gradeColLabels.nr, gradeColLabels.name, gradeColLabels.designation, gradeColLabels.gender, gradeColLabels.course].forEach((h, idx) => {
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: idx }), h, 's', null, hdrStyle(0));
-  });
-  for (let i = 0; i < n; i++) {
-    const dStr = datesUsed[i] || '';
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: attStartC + i }), dStr, 's', null, hdrStyle(90));
-    setCell(ws1, XLSX.utils.encode_cell({ r: 2, c: demStartC + i }), dStr, 's', null, hdrStyle(90));
-  }
-  setCell(ws1, `${colL(midC)}3`, gradeColLabels.midterm, 's', null, hdrStyle(90));
-  setCell(ws1, `${colL(endC)}3`, gradeColLabels.endterm, 's', null, hdrStyle(90));
-  setCell(ws1, `${colL(gradeC)}3`, gradeColLabels.grade, 's', null, hdrStyle(0));
-
-  sourceRows.forEach((row, idx) => {
-    const r = idx + 4;
-    const nrNum = Number(row.nr);
-    setCell(ws1, `A${r}`, isFinite(nrNum) && row.nr !== '' && /^\d+$/.test(String(row.nr).trim()) ? nrNum : String(row.nr || idx + 1), null, null, dataStyle('center'));
-    setCell(ws1, `B${r}`, row.name, 's', null, dataStyle('left', { font: narrowFont, fill: 'F8F9FA' }));
-    setCell(ws1, `C${r}`, row.designation || '', 's', null, dataStyle('center'));
-    setCell(ws1, `D${r}`, row.gender || '', 's', null, dataStyle('center'));
-    setCell(ws1, `E${r}`, row.course || '', 's', null, dataStyle('center'));
-
-    for (let k = 0; k < n; k++) {
-      const checked = !!row.attendance[k];
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: attStartC + k }), checked, 'b', null, dataStyle('center'));
-      const dVal = Number(row.demerit[k]) || 0;
-      setCell(ws1, XLSX.utils.encode_cell({ r: r - 1, c: demStartC + k }), dVal, 'n', null, dataStyle('center', { numFmt: '0' }));
-    }
-    setCell(ws1, `${colL(attCountC)}${r}`, null, 'n', `COUNTIF(${colL(attStartC)}${r}:${colL(attStartC + n - 1)}${r}, TRUE)`, dataStyle('center', { numFmt: '0' }));
-    setCell(ws1, `${colL(attAvgC)}${r}`, null, 'n', `(${colL(attCountC)}${r}/${n})*0.3`, dataStyle('center'));
-    setCell(ws1, `${colL(demSumC)}${r}`, null, 'n', `SUM(${colL(demStartC)}${r}:${colL(demStartC + n - 1)}${r})`, dataStyle('center', { numFmt: '0' }));
-    setCell(ws1, `${colL(demAvgC)}${r}`, null, 'n', `(${colL(demSumC)}${r}/${n * 5})*0.3`, dataStyle('center'));
-    setCell(ws1, `${colL(blankZ)}${r}`, '', 's', null, dataStyle('center'));
-    const midVal = (row.midterm !== '' && row.midterm != null) ? Number(row.midterm) : '';
-    const endVal = (row.endterm !== '' && row.endterm != null) ? Number(row.endterm) : '';
-    setCell(ws1, `${colL(midC)}${r}`, midVal, midVal !== '' ? 'n' : 's', null, dataStyle('center'));
-    setCell(ws1, `${colL(endC)}${r}`, endVal, endVal !== '' ? 'n' : 's', null, dataStyle('center'));
-    setCell(ws1, `${colL(examAvgC)}${r}`, null, 'n', `(${colL(endC)}${r}/50)*0.4`, dataStyle('center'));
-    setCell(ws1, `${colL(gradeC)}${r}`, null, 'n', `ROUND((${colL(attAvgC)}${r} + ${colL(demAvgC)}${r} + ${colL(examAvgC)}${r}) * 100, 0)`, dataStyle('center', { bold: true, numFmt: '0' }));
-  });
-
-  const lastRow = 3 + sourceRows.length;
-  ws1['!ref'] = `A1:${colL(gradeC)}${lastRow}`;
-  ws1['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: 1 } },
-    { s: { r: 0, c: 2 }, e: { r: 0, c: attStartC + n - 1 } },
-    { s: { r: 1, c: attStartC }, e: { r: 1, c: attStartC + n - 1 } },
-    { s: { r: 0, c: attCountC }, e: { r: 2, c: attCountC } },
-    { s: { r: 0, c: attAvgC }, e: { r: 2, c: attAvgC } },
-    { s: { r: 0, c: demStartC }, e: { r: 0, c: demStartC + n - 1 } },
-    { s: { r: 1, c: demStartC }, e: { r: 1, c: demStartC + n - 1 } },
-    { s: { r: 0, c: demSumC }, e: { r: 2, c: demSumC } },
-    { s: { r: 0, c: demAvgC }, e: { r: 2, c: demAvgC } },
-    { s: { r: 1, c: midC }, e: { r: 1, c: endC } },
-    { s: { r: 0, c: examAvgC }, e: { r: 2, c: examAvgC } }
-  ];
-  ws1['!views'] = [{ state: 'frozen', xSplit: 5, ySplit: 3, topLeftCell: 'F4', activePane: 'bottomRight' }];
-  const cols1 = [{ wch: 4.63, hidden: true }, { wch: 37.63 }, { wch: 16.13 }, { wch: 10.63 }, { wch: 15 }];
-  for (let i = 0; i < n; i++) cols1.push({ wch: i < 5 ? 3.38 : 3.5 });
-  cols1.push({ wch: 4.75 }, { wch: 3.63 });
-  for (let i = 0; i < n; i++) cols1.push({ wch: 3.13 });
-  cols1.push({ wch: 5 }, { wch: 3.88 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 6.75 }, { wch: 3.5 }, { wch: 6.75 });
-  ws1['!cols'] = cols1;
-  const rows1 = [{ hpt: 15.75 }, { hpt: 20.25 }, { hpt: 55.5 }];
-  for (let i = 0; i < sourceRows.length; i++) rows1.push({ hpt: 15.75 });
-  ws1['!rows'] = rows1;
-
-  const ws2 = {};
-  setCell(ws2, 'A1', `CHMSURU ${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')} MIDTERM ATTENDANCE & DEMERIT SUMMARY (${semLabel})`, 's', null, {
-    font: { name: 'Arial', sz: 12, bold: true, color: { rgb: '1F4E78' } },
-    alignment: { horizontal: 'left', vertical: 'center' }
-  });
-  setCell(ws2, 'A2', `Automated cross-match of ${sourceRows.length} Talisay cadets across ${n} training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)`, 's', null, {
-    font: { name: 'Arial', sz: 12, italic: true, color: { rgb: '333333' } },
-    alignment: { horizontal: 'left', vertical: 'center' }
-  });
-  const sumHdrStyle = {
-    font: { name: 'Arial', sz: 12, bold: true, color: { rgb: 'FFFFFF' } },
-    fill: { patternType: 'solid', fgColor: { rgb: '1F4E78' } },
-    border: thinBorder,
-    alignment: { horizontal: 'center', vertical: 'center', wrapText: true }
-  };
-  ['Training Date','Session Type','Total Cadets','Present Count','Attendance Rate','Perfect (5)','No Log-out (4)','Late (3)','Absent (1)','Avg Score'].forEach((h, idx) => {
-    setCell(ws2, XLSX.utils.encode_cell({ r: 3, c: idx }), h, 's', null, sumHdrStyle);
-  });
-
-  for (let i = 0; i < n; i++) {
-    const r = 5 + i;
-    const ac = colL(attStartC + i), dc = colL(demStartC + i);
-    const zebra = (i % 2 === 1) ? 'F9FAFC' : null;
-    setCell(ws2, `A${r}`, datesUsed[i] || '', 's', null, dataStyle('center', { fill: zebra }));
-    setCell(ws2, `B${r}`, gradeSessionTypes[i] || DEFAULT_SESSION_TYPES[i] || 'Time-in & Time-out', 's', null, dataStyle('left', { fill: zebra }));
-    setCell(ws2, `C${r}`, null, 'n', `COUNTA('TALISAY (Cadets)'!B4:B${lastRow})`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `D${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${ac}4:${ac}${lastRow}, TRUE)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `E${r}`, null, 'n', `D${r}/C${r}`, dataStyle('center', { fill: zebra, numFmt: '0.0%' }));
-    setCell(ws2, `F${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 5)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `G${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 4)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `H${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 3)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `I${r}`, null, 'n', `COUNTIF('TALISAY (Cadets)'!${dc}4:${dc}${lastRow}, 1)`, dataStyle('center', { fill: zebra, numFmt: '#,##0' }));
-    setCell(ws2, `J${r}`, null, 'n', `AVERAGE('TALISAY (Cadets)'!${dc}4:${dc}${lastRow})`, dataStyle('center', { fill: zebra, numFmt: '0.00' }));
-  }
-  const ovRow = 5 + n;
-  const endSumR = 4 + n;
-  const ovStyle = (align, numFmt) => dataStyle(align, { bold: true, fill: 'D9E1F2', numFmt });
-  setCell(ws2, `A${ovRow}`, 'OVERALL / AVERAGE', 's', null, ovStyle('center'));
-  setCell(ws2, `B${ovRow}`, `All ${n} Training Days`, 's', null, ovStyle('left'));
-  setCell(ws2, `C${ovRow}`, null, 'n', `AVERAGE(C5:C${endSumR})`, ovStyle('center', '#,##0'));
-  setCell(ws2, `D${ovRow}`, null, 'n', `AVERAGE(D5:D${endSumR})`, ovStyle('center', '#,##0'));
-  setCell(ws2, `E${ovRow}`, null, 'n', `AVERAGE(E5:E${endSumR})`, ovStyle('center', '0.0%'));
-  setCell(ws2, `F${ovRow}`, null, 'n', `SUM(F5:F${endSumR})`, ovStyle('center', '#,##0'));
-  setCell(ws2, `G${ovRow}`, null, 'n', `SUM(G5:G${endSumR})`, ovStyle('center', '#,##0'));
-  setCell(ws2, `H${ovRow}`, null, 'n', `SUM(H5:H${endSumR})`, ovStyle('center', '#,##0'));
-  setCell(ws2, `I${ovRow}`, null, 'n', `SUM(I5:I${endSumR})`, ovStyle('center', '#,##0'));
-  setCell(ws2, `J${ovRow}`, null, 'n', `AVERAGE(J5:J${endSumR})`, ovStyle('center', '0.00'));
-  ws2['!ref'] = `A1:J${ovRow}`;
-  ws2['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } },
-    { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } }
-  ];
-  ws2['!cols'] = [{ wch: 16 }, { wch: 22 }, { wch: 13 }, { wch: 14 }, { wch: 15 }, { wch: 11 }, { wch: 14 }, { wch: 10 }, { wch: 11 }, { wch: 11 }];
-  ws2['!rows'] = [{ hpt: 22 }, { hpt: 18 }, { hpt: 10 }, { hpt: 26 }];
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws1, 'TALISAY (Cadets)');
-  XLSX.utils.book_append_sheet(wb, ws2, 'Summary & Audit');
-  const suffix = isTemplate ? `_TEMPLATE_${semShort}.xlsx` : `_ATTENDANCE_DEMERIT_GRADES_${semShort}.xlsx`;
-  const outName = `CHMSURU_${msLabel}-AY${gradeAy.replace(/20(\d{2})/g, '$1')}${suffix}`;
-  if (typeof JSZip === 'undefined') {
-    XLSX.writeFile(wb, outName);
-  } else {
-    const rawBuf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
-    patchGradeXlsx(rawBuf, { attStartC, n, demStartC, lastRow, colL }).then((blob) => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = outName;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    }).catch((err) => {
-      console.error('XLSX patch failed:', err);
-      XLSX.writeFile(wb, outName);
+if ($('gGenSheet')) $('gGenSheet').onclick = async () => {
+  if (!gradeRows.length) return toast('No cadet grade rows to generate.', false);
+  const btn = $('gGenSheet');
+  const link = $('gSheetLink');
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Generating Google Sheet...';
+  if (link) link.style.display = 'none';
+  try {
+    const d = await api('admin_generate_gsheet', {
+      semester: gradeSem,
+      ay: ($('gAy').value || '2026-2027').trim(),
+      dates: gradeDates,
+      sessionTypes: gradeSessionTypes,
+      rows: gradeRows
     });
-  }
-  toast(isTemplate ? 'Downloaded Excel Template (Names & Attendance from Database)!' : 'Exported exact 2-sheet Excel workbook!');
-}
-
-async function patchGradeXlsx(rawBuf, { attStartC, n, demStartC, lastRow, colL }) {
-  const zip = await JSZip.loadAsync(rawBuf);
-
-  // 1. Add xl/featurePropertyBag/featurePropertyBag.xml
-  zip.file(
-    'xl/featurePropertyBag/featurePropertyBag.xml',
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
-    '<FeaturePropertyBags xmlns="http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag"><bag type="Checkbox"/><bag type="XFControls"><bagId k="CellControl">0</bagId></bag><bag type="XFComplement"><bagId k="XFControls">1</bagId></bag><bag type="XFComplements" extRef="XFComplementsMapperExtRef"><a k="MappedFeaturePropertyBags"><bagId>2</bagId></a></bag></FeaturePropertyBags>'
-  );
-
-  // 2. [Content_Types].xml
-  let ct = await zip.file('[Content_Types].xml').async('string');
-  if (!ct.includes('featurepropertybag+xml')) {
-    ct = ct.replace(
-      '</Types>',
-      '<Override PartName="/xl/featurePropertyBag/featurePropertyBag.xml" ContentType="application/vnd.ms-excel.featurepropertybag+xml"/></Types>'
-    );
-    zip.file('[Content_Types].xml', ct);
-  }
-
-  // 3. xl/_rels/workbook.xml.rels
-  let rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
-  if (!rels.includes('featurePropertyBag.xml')) {
-    let rid = 'rIdCheckbox';
-    while (rels.includes(`Id="${rid}"`)) rid += '1';
-    rels = rels.replace(
-      '</Relationships>',
-      `<Relationship Id="${rid}" Type="http://schemas.microsoft.com/office/2022/11/relationships/FeaturePropertyBag" Target="featurePropertyBag/featurePropertyBag.xml"/></Relationships>`
-    );
-    zip.file('xl/_rels/workbook.xml.rels', rels);
-  }
-
-  // 4 & 5. Collect attendance cell style indices in sheet1.xml, clone <xf> with xfpb:xfComplement, add <dxfs> & conditional formatting & freeze panes
-  const attCols = new Set();
-  for (let i = 0; i < n; i++) attCols.add(colL(attStartC + i));
-  let s1 = await zip.file('xl/worksheets/sheet1.xml').async('string');
-
-  const attStyleOrig = new Set();
-  const cellRe = /<c\b([^>]*)>/g;
-  let cm;
-  while ((cm = cellRe.exec(s1)) !== null) {
-    const attrs = cm[1];
-    const rMatch = attrs.match(/\br="([A-Z]+)(\d+)"/);
-    if (!rMatch) continue;
-    const colStr = rMatch[1], rowNum = Number(rMatch[2]);
-    if (rowNum >= 4 && rowNum <= lastRow && attCols.has(colStr)) {
-      const sMatch = attrs.match(/\bs="(\d+)"/);
-      if (sMatch) attStyleOrig.add(Number(sMatch[1]));
+    if (!d || !d.success || !d.url) throw new Error((d && d.message) || 'Failed to generate Google Sheet');
+    if (link) {
+      link.href = d.url;
+      link.style.display = 'inline-flex';
     }
+    toast('Google Sheet generated (' + (d.count || gradeRows.length) + ' cadets)! Click Open Google Sheet.');
+  } catch (err) {
+    toast(err.message || 'Failed to generate Google Sheet', false);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
   }
-
-  let st = await zip.file('xl/styles.xml').async('string');
-  const cxStart = st.indexOf('<cellXfs');
-  const cxOpenEnd = st.indexOf('>', cxStart) + 1;
-  const cxEnd = st.indexOf('</cellXfs>', cxOpenEnd);
-  const cxInner = st.slice(cxOpenEnd, cxEnd);
-  const xfList = cxInner.match(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g) || [];
-  const styleMap = new Map();
-  const xfpbExt = '<extLst><ext uri="{C7286773-470A-42A8-94C5-96B5CB345126}" xmlns:xfpb="http://schemas.microsoft.com/office/spreadsheetml/2022/featurepropertybag"><xfpb:xfComplement i="0"/></ext></extLst>';
-
-  attStyleOrig.forEach((origIdx) => {
-    const origXf = xfList[origIdx];
-    if (!origXf) return;
-    let cloned = origXf.endsWith('/>')
-      ? origXf.slice(0, -2) + '>' + xfpbExt + '</xf>'
-      : origXf.replace(/<\/xf>$/, xfpbExt + '</xf>');
-    const newIdx = xfList.length;
-    xfList.push(cloned);
-    styleMap.set(origIdx, newIdx);
-  });
-
-  const newCxTag = `<cellXfs count="${xfList.length}">` + xfList.join('') + '</cellXfs>';
-  st = st.slice(0, cxStart) + newCxTag + st.slice(cxEnd + '</cellXfs>'.length);
-
-  // Append 4 <dxf> entries for demerit conditional formatting (5=E2EFDA, 4=DDEBF7, 3=FFF2CC, 1=FCE4D6)
-  const demDxfs = [
-    '<dxf><font><b/><color rgb="FF274E13"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFE2EFDA"/><bgColor rgb="FFE2EFDA"/></patternFill></fill><border/></dxf>',
-    '<dxf><font><b/><color rgb="FF1F4E78"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor rgb="FFDDEBF7"/></patternFill></fill><border/></dxf>',
-    '<dxf><font><b/><color rgb="FF7F6000"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor rgb="FFFFF2CC"/></patternFill></fill><border/></dxf>',
-    '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFCE4D6"/><bgColor rgb="FFFCE4D6"/></patternFill></fill><border/></dxf>'
-  ];
-  let dxfBase = 0;
-  if (st.includes('<dxfs')) {
-    const dxStart = st.indexOf('<dxfs');
-    const dxSelf = st.slice(dxStart).match(/^<dxfs\b[^>]*\/>/);
-    if (dxSelf) {
-      st = st.slice(0, dxStart) + `<dxfs count="4">${demDxfs.join('')}</dxfs>` + st.slice(dxStart + dxSelf[0].length);
-    } else {
-      const dxOpenEnd = st.indexOf('>', dxStart) + 1;
-      const dxEnd = st.indexOf('</dxfs>', dxOpenEnd);
-      const dxInner = st.slice(dxOpenEnd, dxEnd);
-      const existingDxfs = dxInner.match(/<dxf\b[^>]*\/>|<dxf\b[^>]*>[\s\S]*?<\/dxf>/g) || [];
-      dxfBase = existingDxfs.length;
-      const totalDxfs = dxfBase + demDxfs.length;
-      st = st.slice(0, dxStart) + `<dxfs count="${totalDxfs}">` + dxInner + demDxfs.join('') + '</dxfs>' + st.slice(dxEnd + '</dxfs>'.length);
-    }
-  } else {
-    st = st.replace('</styleSheet>', `<dxfs count="4">${demDxfs.join('')}</dxfs></styleSheet>`);
-  }
-  zip.file('xl/styles.xml', st);
-
-  // Point only attendance cells in sheet1.xml to the cloned checkbox styles
-  s1 = s1.replace(/<c\b([^>]*)>/g, (full, attrs) => {
-    const rMatch = attrs.match(/\br="([A-Z]+)(\d+)"/);
-    if (!rMatch) return full;
-    const colStr = rMatch[1], rowNum = Number(rMatch[2]);
-    if (rowNum >= 4 && rowNum <= lastRow && attCols.has(colStr)) {
-      const sMatch = attrs.match(/\bs="(\d+)"/);
-      if (sMatch && styleMap.has(Number(sMatch[1]))) {
-        return '<c' + attrs.replace(/\bs="\d+"/, `s="${styleMap.get(Number(sMatch[1]))}"`) + '>';
-      }
-    }
-    return full;
-  });
-
-  // Ensure freeze panes at F4 in sheet1.xml
-  const svXml = '<sheetViews><sheetView workbookViewId="0"><pane xSplit="5" ySplit="3" topLeftCell="F4" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
-  if (/<sheetViews>[\s\S]*?<\/sheetViews>/.test(s1)) {
-    s1 = s1.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, svXml);
-  } else if (/<sheetViews\s*\/>/.test(s1)) {
-    s1 = s1.replace(/<sheetViews\s*\/>/, svXml);
-  } else if (s1.includes('<sheetFormatPr')) {
-    s1 = s1.replace('<sheetFormatPr', svXml + '<sheetFormatPr');
-  } else {
-    s1 = s1.replace('<sheetData', svXml + '<sheetData');
-  }
-
-  // Add conditional formatting for demerit cells (P4:W{lastRow})
-  if (lastRow >= 4) {
-    const demSqref = `${colL(demStartC)}4:${colL(demStartC + n - 1)}${lastRow}`;
-    const cfXml = [5, 4, 3, 1].map((val, idx) =>
-      `<conditionalFormatting sqref="${demSqref}"><cfRule type="cellIs" dxfId="${dxfBase + idx}" priority="${idx + 1}" operator="equal"><formula>${val}</formula></cfRule></conditionalFormatting>`
-    ).join('');
-    if (s1.includes('<pageMargins')) s1 = s1.replace('<pageMargins', cfXml + '<pageMargins');
-    else s1 = s1.replace('</worksheet>', cfXml + '</worksheet>');
-  }
-
-  zip.file('xl/worksheets/sheet1.xml', s1);
-  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-}
+};
 </script>
 </body>
 </html>

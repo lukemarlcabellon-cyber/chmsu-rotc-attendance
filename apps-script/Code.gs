@@ -409,6 +409,7 @@ function handleAdmin_(body) {
       case 'admin_save_activities': return adminSaveActivities_(body);
       case 'admin_get_grades':      return adminGetGrades_(body);
       case 'admin_save_grades':     return adminSaveGrades_(body);
+      case 'admin_generate_gsheet': return adminGenerateGsheet_(body);
       default: return { success: false, code: 'BAD_ACTION', message: 'Unknown action: ' + body.action };
     }
   } finally {
@@ -938,6 +939,166 @@ function adminSaveGrades_(body) {
     supabaseRequest_(cfg, 'post', '/rest/v1/cadet_grades', rows.slice(i, i + 200), { Prefer: 'return=minimal' });
   }
   return { success: true, code: 'OK', saved: rows.length };
+}
+
+const GRADE_TEMPLATE_ID = '19b7twPDy72mdUEHioVA212uoSvjKld_W';
+
+function colLetter_(zeroIdx) {
+  let s = '', n = zeroIdx;
+  while (n >= 0) {
+    s = String.fromCharCode((n % 26) + 65) + s;
+    n = Math.floor(n / 26) - 1;
+  }
+  return s;
+}
+
+function adminGenerateGsheet_(body) {
+  const list = Array.isArray(body.rows) ? body.rows : [];
+  if (!list.length) {
+    return { success: false, code: 'EMPTY', message: 'No cadet grade rows to generate.' };
+  }
+  const sem = body.semester === '2nd' ? '2nd' : '1st';
+  const semLabel = sem === '2nd' ? '2ND SEMESTER' : '1ST SEMESTER';
+  const semShort = sem === '2nd' ? '2ND_SEM' : '1ST_SEM';
+  const msLabel = sem === '2nd' ? 'MS2' : 'MS1';
+  const ay = cleanName_(body.ay || '2026-2027').slice(0, 20) || '2026-2027';
+  const ayShort = ay.replace(/20(\d{2})/g, '$1');
+  const dates = Array.isArray(body.dates) ? body.dates.slice(0, 8).map(function (d) { return String(d || '').trim(); }) : [];
+  while (dates.length < 8) dates.push('');
+  const sessionTypes = Array.isArray(body.sessionTypes) ? body.sessionTypes.slice(0, 8).map(function (s) { return cleanName_(s || '').slice(0, 60); }) : [];
+
+  const newName = 'CHMSURU_' + msLabel + '-AY' + ayShort + '_ATTENDANCE_DEMERIT_GRADES_' + semShort;
+  const tplFile = DriveApp.getFileById(GRADE_TEMPLATE_ID);
+  const copyFile = tplFile.makeCopy(newName);
+  let ss;
+  try {
+    ss = SpreadsheetApp.openById(copyFile.getId());
+  } catch (err) {
+    copyFile.setTrashed(true);
+    return {
+      success: false,
+      code: 'TEMPLATE_NOT_GSHEET',
+      message: 'Template file (' + GRADE_TEMPLATE_ID + ') is still an .XLSX file, not a native Google Sheet. Open it in Google Sheets, click File -> Save as Google Sheets, and update GRADE_TEMPLATE_ID in Code.gs.'
+    };
+  }
+
+  const ws1 = ss.getSheetByName('TALISAY (Cadets)') || ss.getSheets()[0];
+  const tplLastRow = Math.max(4, ws1.getLastRow());
+  const tplCount = tplLastRow - 3;
+
+  // Clear all old cadet input data from the copy (keep formulas in N, O, X, Y, AC, AD intact)
+  ws1.getRange(4, 1, tplCount, 5).clearContent();
+  ws1.getRange(4, 6, tplCount, 8).setValue(false);
+  ws1.getRange(4, 16, tplCount, 8).clearContent();
+  ws1.getRange(4, 27, tplCount, 2).clearContent();
+
+  // Title & up to 8 training dates
+  ws1.getRange('A1').setValue(semLabel + ' AY ' + ay);
+  ws1.getRange(3, 6, 1, 8).setValues([dates]);
+  ws1.getRange(3, 16, 1, 8).setValues([dates]);
+
+  // Adjust row count to match list.length while preserving checkboxes, formatting, conditional colors, and formulas
+  const N = list.length;
+  if (N > tplCount) {
+    const extra = N - tplCount;
+    ws1.insertRowsAfter(tplLastRow, extra);
+    ws1.getRange(4, 1, 1, 30).copyTo(
+      ws1.getRange(tplLastRow + 1, 1, extra, 30),
+      SpreadsheetApp.CopyPasteType.PASTE_NORMAL,
+      false
+    );
+  } else if (N < tplCount) {
+    ws1.deleteRows(4 + N, tplCount - N);
+  }
+
+  const aeRows = [], attRows = [], demRows = [], examRows = [];
+  for (let i = 0; i < N; i++) {
+    const r = list[i] || {};
+    const nrRaw = r.nr != null && r.nr !== '' ? String(r.nr).trim() : String(i + 1);
+    const nrVal = /^\d+$/.test(nrRaw) ? Number(nrRaw) : nrRaw;
+    aeRows.push([
+      nrVal,
+      cleanName_(r.name || ''),
+      cleanName_(r.designation || ''),
+      cleanName_(r.gender || ''),
+      cleanName_(r.course || '')
+    ]);
+    const att = [], dem = [];
+    for (let k = 0; k < 8; k++) {
+      att.push(!!(Array.isArray(r.attendance) && r.attendance[k]));
+      const dv = Array.isArray(r.demerit) ? Number(r.demerit[k]) : 0;
+      dem.push(isFinite(dv) && dv > 0 ? dv : 1);
+    }
+    attRows.push(att);
+    demRows.push(dem);
+    const mid = r.midterm !== '' && r.midterm != null && isFinite(Number(r.midterm)) ? Number(r.midterm) : '';
+    const end = r.endterm !== '' && r.endterm != null && isFinite(Number(r.endterm)) ? Number(r.endterm) : '';
+    examRows.push([mid, end]);
+  }
+
+  // Batch write only into input cells
+  ws1.getRange(4, 1, N, 5).setValues(aeRows);
+  ws1.getRange(4, 6, N, 8).setValues(attRows);
+  ws1.getRange(4, 16, N, 8).setValues(demRows);
+  ws1.getRange(4, 27, N, 2).setValues(examRows);
+
+  // Update Summary & Audit ranges and formulas to match N cadets and up to 8 dates
+  const ws2 = ss.getSheetByName('Summary & Audit');
+  if (ws2) {
+    const lastRow = 3 + N;
+    const sheet1Name = "'" + ws1.getName().replace(/'/g, "''") + "'";
+    const hasDay8 = !!(dates[7] || (sessionTypes[7] && sessionTypes[7].trim()));
+    const dayCount = hasDay8 ? 8 : 7;
+
+    ws2.getRange('A1').setValue('CHMSURU ' + msLabel + '-AY' + ayShort + ' MIDTERM ATTENDANCE & DEMERIT SUMMARY (' + semLabel + ')');
+    ws2.getRange('A2').setValue('Automated cross-match of ' + N + ' Talisay cadets across ' + dayCount + ' training dates (Scoring: 5 = Perfect, 4 = No Log-out, 3 = Late, 1 = Absent)');
+
+    const ovCheck = String(ws2.getRange('A12').getValue() || '').toUpperCase();
+    if (dayCount === 8 && ovCheck.indexOf('OVERALL') !== -1) {
+      ws2.insertRowBefore(12);
+      ws2.getRange('A11:J11').copyTo(ws2.getRange('A12:J12'), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    } else if (dayCount === 7 && ovCheck.indexOf('OVERALL') === -1 && String(ws2.getRange('A13').getValue() || '').toUpperCase().indexOf('OVERALL') !== -1) {
+      ws2.deleteRow(12);
+    }
+
+    const sumRows = [];
+    for (let i = 0; i < dayCount; i++) {
+      const rNum = 5 + i;
+      const ac = colLetter_(5 + i);
+      const dc = colLetter_(15 + i);
+      sumRows.push([
+        dates[i] || '',
+        sessionTypes[i] || 'Time-in & Time-out',
+        '=COUNTA(' + sheet1Name + '!B4:B' + lastRow + ')',
+        '=COUNTIF(' + sheet1Name + '!' + ac + '4:' + ac + lastRow + ', TRUE)',
+        '=D' + rNum + '/C' + rNum,
+        '=COUNTIF(' + sheet1Name + '!' + dc + '4:' + dc + lastRow + ', 5)',
+        '=COUNTIF(' + sheet1Name + '!' + dc + '4:' + dc + lastRow + ', 4)',
+        '=COUNTIF(' + sheet1Name + '!' + dc + '4:' + dc + lastRow + ', 3)',
+        '=COUNTIF(' + sheet1Name + '!' + dc + '4:' + dc + lastRow + ', 1)',
+        '=AVERAGE(' + sheet1Name + '!' + dc + '4:' + dc + lastRow + ')'
+      ]);
+    }
+    ws2.getRange(5, 1, dayCount, 10).setValues(sumRows);
+
+    const ovRow = 5 + dayCount;
+    const endSumR = 4 + dayCount;
+    ws2.getRange(ovRow, 1, 1, 10).setValues([[
+      'OVERALL / AVERAGE',
+      'All ' + dayCount + ' Training Days',
+      '=AVERAGE(C5:C' + endSumR + ')',
+      '=AVERAGE(D5:D' + endSumR + ')',
+      '=AVERAGE(E5:E' + endSumR + ')',
+      '=SUM(F5:F' + endSumR + ')',
+      '=SUM(G5:G' + endSumR + ')',
+      '=SUM(H5:H' + endSumR + ')',
+      '=SUM(I5:I' + endSumR + ')',
+      '=AVERAGE(J5:J' + endSumR + ')'
+    ]]);
+  }
+
+  SpreadsheetApp.flush();
+  return { success: true, code: 'OK', url: ss.getUrl(), id: ss.getId(), name: newName, count: N };
 }
 
 /** QR image in column C that always follows the cadet NAME in column B of the same row. */
