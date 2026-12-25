@@ -97,11 +97,45 @@ const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
 
 (async function () {
   let platoons = [];
+  const curSem = (new Date() > new Date('2026-12-12T23:59:59+08:00')) ? '2nd' : '1st';
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/platoons?select=*&order=sort_order.asc,id.asc', {
-      headers: { apikey: SUPABASE_ANON_KEY }
-    });
-    if (res.ok) platoons = await res.json();
+    const [plRes, desigRes] = await Promise.all([
+      fetch(SUPABASE_URL + '/rest/v1/platoons?select=*&order=sort_order.asc,id.asc', {
+        headers: { apikey: SUPABASE_ANON_KEY }
+      }),
+      fetch(SUPABASE_URL + '/rest/v1/rpc/public_get_platoon_rosters', {
+        method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_semester: curSem })
+      })
+    ]);
+    if (plRes.ok) platoons = await plRes.json();
+    if (!Array.isArray(platoons)) platoons = [];
+    if (desigRes.ok) {
+      const rows = await desigRes.json();
+      if (Array.isArray(rows) && rows.length) {
+        const byDesig = new Map();
+        rows.forEach((r) => {
+          const d = String(r.designation || '').trim();
+          const nm = String(r.name || '').trim();
+          if (!d || !nm) return;
+          if (!byDesig.has(d)) byDesig.set(d, []);
+          byDesig.get(d).push(nm);
+        });
+        const seenDesig = new Set();
+        platoons.forEach((p) => {
+          const key = Array.from(byDesig.keys()).find((k) => k.toLowerCase() === String(p.name || '').trim().toLowerCase());
+          if (key) { p.members = byDesig.get(key); seenDesig.add(key); }
+          else p.members = [];
+        });
+        byDesig.forEach((members, desig) => {
+          if (!seenDesig.has(desig)) {
+            const co = /^alpha/i.test(desig) ? 'Alpha' : /^bravo/i.test(desig) ? 'Bravo' : 'HQ';
+            platoons.push({ company: co, name: desig, leader: '', sergeant: '', members });
+          }
+        });
+      }
+    }
   } catch (_) {}
 
   if (!Array.isArray(platoons) || !platoons.length) {

@@ -101,7 +101,8 @@ body[data-mode=OUT] #reader{border-color:var(--out)}
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 // ======================== CONFIGURATION ========================
-const API_URL  = 'https://script.google.com/macros/s/AKfycbyfLSkMLp22g6Rpw7zKJskTm7VAp0VJSIWLacMIBQ01L1Zn7og-LxXql5D_JwC5dozU8w/exec';
+const SUPABASE_URL = 'https://enjycizyzeqrkyruntef.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_CwWw0LWFqR3WlxZbDE5_UA_NG2TdLRB';
 const TIMEZONE = 'Asia/Manila';
 const RESULT_DISPLAY_MS  = 3500;      // How long a result stays on screen
 const CLIENT_COOLDOWN_MS = 8000;      // Ignore the SAME code for this long on this device
@@ -192,9 +193,25 @@ function addLog(text) {
 async function post(body) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   try {
-    // text/plain avoids a CORS preflight, which Apps Script cannot answer.
-    const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                       body: JSON.stringify(body), redirect: 'follow', signal: ctl.signal });
+    let rpc = 'scanner_record_scan';
+    let payload = { p_token: body.key || '', p_raw: body.id || '', p_mode: body.mode || 'IN' };
+    if (body.action === 'scanner_login') {
+      rpc = 'scanner_login';
+      payload = { p_password: body.pin || '' };
+    } else if (body.action === 'set_score') {
+      rpc = 'scanner_set_score';
+      payload = { p_token: body.key || '', p_id: body.id || '', p_score: Number(body.score) || 0 };
+    }
+    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + rpc, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload),
+      signal: ctl.signal
+    });
     return await res.json();
   } finally { clearTimeout(timer); }
 }
@@ -301,7 +318,7 @@ $('btnSound').addEventListener('click', (e) => {
 });
 
 // ---------- Init ----------
-if (API_URL.startsWith('PASTE_')) $('configBanner').style.display = 'block';
+if (SUPABASE_URL.startsWith('PASTE_')) $('configBanner').style.display = 'block';
 // Scan mode: Time In before 11:00, Time Out from 11:00 (staff can switch it by hand)
 function setMode(m) {
   mode = m; document.body.dataset.mode = m;

@@ -549,22 +549,215 @@ function notify(msg, kind) {
 }
 const toast = (msg, ok = true) => notify(msg, ok === false ? 'err' : '');
 
-// ---------- API (signature unchanged: api(action, payload)) ----------
+// ---------- Direct Supabase API (Apps Script kept only for Generate Google Sheet) ----------
 async function api(action, payload) {
-  if (API_URL.startsWith('PASTE_')) throw new Error('Set API_URL at the top of admin.html');
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // avoids CORS preflight
-      body: JSON.stringify(Object.assign({ action: action, accessToken: accessToken }, payload || {})),
-      redirect: 'follow', signal: ctl.signal
+  const p = payload || {};
+  if (action === 'admin_generate_gsheet') {
+    if (API_URL.startsWith('PASTE_')) throw new Error('Set API_URL at the top of admin.html');
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action: action, accessToken: accessToken }, p)),
+        redirect: 'follow', signal: ctl.signal
+      });
+      return await res.json();
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'The server took too long. Try again.' : 'Could not reach the Apps Script exporter.');
+    } finally { clearTimeout(timer); }
+  }
+
+  if (action === 'admin_list') {
+    const sem = (typeof gradeSem === 'string' && gradeSem === '2nd') ? '2nd' : '1st';
+    const [cRes, gRes] = await Promise.all([
+      sb.from('cadets').select('id, name, qr_value').order('id', { ascending: true }),
+      sb.from('cadet_grades').select('cadet_id, designation').eq('semester', sem)
+    ]);
+    if (cRes.error) return { success: false, message: cRes.error.message };
+    const desigById = new Map((gRes.data || []).map(g => [g.cadet_id, g.designation || '']));
+    return {
+      success: true,
+      supabaseConfigured: true,
+      people: (cRes.data || []).map(c => ({
+        id: c.id,
+        qr_value: c.qr_value || c.id,
+        name: c.name,
+        platoon: desigById.get(c.id) || ''
+      }))
+    };
+  }
+
+  if (action === 'admin_add_cadets' || action === 'admin_add') {
+    const { data, error } = await sb.rpc('admin_add_cadets_atomic', {
+      p_people: p.people || [],
+      p_semester: p.semester || gradeSem || '1st',
+      p_ay: p.ay || ($('gAy') && $('gAy').value.trim()) || '2026-2027',
+      p_session_count: p.sessionCount || 8
     });
-    return await res.json();
-  } catch (e) {
-    throw new Error(e.name === 'AbortError' ? 'The server took too long. Refresh and check the roster before retrying.'
-                                            : 'Could not reach the server. Check your connection.');
-  } finally { clearTimeout(timer); }
+    if (error) return { success: false, message: error.message };
+    return data || { success: false, message: 'No response from database' };
+  }
+
+  if (action === 'admin_delete') {
+    const id = String(p.id || '').trim();
+    if (!id) return { success: false, message: 'No ID given.' };
+    let historyDeleted = 0;
+    if (p.deleteHistory) {
+      const { data: attRows } = await sb.from('attendance').select('id').eq('cadet_id', id);
+      historyDeleted = (attRows || []).length;
+      if (historyDeleted) await sb.from('attendance').delete().eq('cadet_id', id);
+    }
+    const { error } = await sb.from('cadets').delete().eq('id', id);
+    if (error) return { success: false, message: error.message };
+    return { success: true, historyDeleted };
+  }
+
+  if (action === 'admin_set_platoon') {
+    const id = String(p.id || '').trim();
+    const sem = p.semester === '2nd' ? '2nd' : '1st';
+    const ay = String(p.ay || gradeAy || '2026-2027').trim();
+    const pl = String(p.platoon || '').trim();
+    const { error } = await sb.from('cadet_grades')
+      .update({ designation: pl, updated_at: new Date().toISOString() })
+      .eq('cadet_id', id).eq('semester', sem).eq('ay', ay);
+    if (error) return { success: false, message: error.message };
+    return { success: true, id, platoon: pl };
+  }
+
+  if (action === 'admin_attendance') {
+    let q = sb.from('attendance').select('*').order('att_date', { ascending: false }).order('id', { ascending: false });
+    if (p.dateFrom) q = q.gte('att_date', p.dateFrom);
+    if (p.dateTo) q = q.lte('att_date', p.dateTo);
+    const { data, error } = await q;
+    if (error) return { success: false, message: error.message };
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    return {
+      success: true,
+      today,
+      supabaseConfigured: true,
+      records: (data || []).map(r => ({
+        row: r.id, id: r.cadet_id, name: r.cadet_name, platoon: r.platoon || '',
+        date: r.att_date, timeIn: r.time_in || '', status: r.status || '',
+        timeOut: r.time_out || '', score: r.score || ''
+      }))
+    };
+  }
+
+  if (action === 'admin_att_edit') {
+    const rowId = parseInt(p.row, 10);
+    if (rowId > 0) {
+      const { error } = await sb.from('attendance').update({
+        time_in: p.timeIn || '', status: p.status || '', time_out: p.timeOut || '',
+        score: p.score === undefined ? '' : String(p.score), updated_at: new Date().toISOString()
+      }).eq('id', rowId);
+      if (error) return { success: false, message: error.message };
+      return { success: true };
+    }
+    const { error } = await sb.from('attendance').upsert({
+      cadet_id: p.id, cadet_name: p.name || '', platoon: p.platoon || '', att_date: p.date,
+      time_in: p.timeIn || '', status: p.status || '', time_out: p.timeOut || '',
+      score: p.score === undefined ? '' : String(p.score), updated_at: new Date().toISOString()
+    }, { onConflict: 'cadet_id,att_date' });
+    if (error) return { success: false, message: error.message };
+    return { success: true };
+  }
+
+  if (action === 'admin_get_site_data') {
+    const [pl, org, act] = await Promise.all([
+      sb.from('platoons').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      sb.from('org_nodes').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      sb.from('activities').select('*').order('sort_order', { ascending: true }).order('id', { ascending: false })
+    ]);
+    return {
+      success: true,
+      platoons: pl.data || [],
+      orgNodes: org.data || [],
+      activities: act.data || []
+    };
+  }
+
+  if (action === 'admin_save_platoons') {
+    const rows = (p.platoons || []).map((pl, i) => ({
+      company: cleanName(pl.company || 'Alpha').slice(0, 40) || 'Alpha',
+      name: cleanName(pl.name || 'Platoon').slice(0, 80) || 'Platoon',
+      leader: cleanName(pl.leader || '').slice(0, 80),
+      area: 'SGT:' + cleanName(pl.sergeant !== undefined ? pl.sergeant : (String(pl.area || '').startsWith('SGT:') ? String(pl.area).slice(4) : '')).slice(0, 80),
+      members: Array.isArray(pl.members) ? pl.members.map(cleanName).filter(Boolean) : [],
+      sort_order: i + 1
+    }));
+    await sb.from('platoons').delete().gt('id', 0);
+    if (rows.length) {
+      const { error } = await sb.from('platoons').insert(rows);
+      if (error) return { success: false, message: error.message };
+    }
+    return { success: true, saved: rows.length };
+  }
+
+  if (action === 'admin_save_org') {
+    const rows = (p.orgNodes || []).map((o, i) => ({
+      chart: o.chart === 'meta' ? 'meta' : (o.chart === 'corps' ? 'corps' : 'instructors'),
+      tier: String(o.tier || '').startsWith('top') ? (o.has_label ? 'top_lbl' : 'top') : (o.chart === 'meta' ? 'meta' : (o.has_label ? 'staff_lbl' : 'staff')),
+      role: cleanName(o.role || '').slice(0, 80),
+      name: cleanName(o.name || '').slice(0, 80),
+      sub: cleanName(o.sub || '').slice(0, 80),
+      photo_url: String(o.photo_url || '').trim(),
+      sort_order: i + 1
+    })).filter(r => r.role || r.name);
+    await sb.from('org_nodes').delete().gt('id', 0);
+    if (rows.length) {
+      const { error } = await sb.from('org_nodes').insert(rows);
+      if (error) return { success: false, message: error.message };
+    }
+    return { success: true, saved: rows.length };
+  }
+
+  if (action === 'admin_save_activities') {
+    const rows = (p.activities || []).map((a, i) => ({
+      title: cleanName(a.title || '').slice(0, 120),
+      event_date: cleanName(a.event_date || '').slice(0, 40),
+      summary: String(a.summary || '').trim().slice(0, 400),
+      fb_url: String(a.fb_url || '').trim().slice(0, 300),
+      photo_url: String(a.photo_url || '').trim(),
+      sort_order: i + 1
+    })).filter(r => r.title);
+    await sb.from('activities').delete().gt('id', 0);
+    if (rows.length) {
+      const { error } = await sb.from('activities').insert(rows);
+      if (error) return { success: false, message: error.message };
+    }
+    return { success: true, saved: rows.length };
+  }
+
+  if (action === 'admin_get_grades') {
+    const sem = p.semester === '2nd' ? '2nd' : '1st';
+    const viewName = sem === '2nd' ? 'cadets_2nd_sem_grades' : 'cadets_1st_sem_grades';
+    const [cfgRes, rowsRes] = await Promise.all([
+      sb.from('grade_config').select('*').eq('semester', sem).limit(1),
+      sb.from(viewName).select('*').order('sort_order', { ascending: true }).order('id', { ascending: true })
+    ]);
+    if (rowsRes.error) return { success: false, message: rowsRes.error.message };
+    return {
+      success: true,
+      semester: sem,
+      config: (cfgRes.data && cfgRes.data[0]) || null,
+      rows: rowsRes.data || []
+    };
+  }
+
+  if (action === 'admin_save_grades') {
+    const { data, error } = await sb.rpc('admin_upsert_grades', {
+      p_semester: p.semester || '1st',
+      p_ay: p.ay || '2026-2027',
+      p_dates: p.dates || [],
+      p_session_types: p.sessionTypes || [],
+      p_rows: p.rows || []
+    });
+    if (error) return { success: false, message: error.message };
+    return data || { success: false, message: 'Save failed' };
+  }
+
+  return { success: false, message: 'Unknown action: ' + action };
 }
 
 // Global lock: only one action at a time, so a double-click can never submit twice.
@@ -1465,6 +1658,8 @@ function normGradeRow(r, idx) {
   const dem = Array.isArray(r.demerit) ? r.demerit.slice(0, n) : [];
   while (dem.length < n) dem.push(1);
   return {
+    cadet_id: r.cadet_id || '',
+    ay: r.ay || gradeAy || '2026-2027',
     nr: r.nr != null && r.nr !== '' ? String(r.nr) : String(idx + 1),
     name: String(r.name || '').trim(),
     designation: String(r.designation || '').trim(),
@@ -1664,8 +1859,8 @@ function renderGrades() {
     if (pm) {
       pm.platoon = pl;
       pm._k = (pm.id + ' ' + pm.name + ' ' + pl).toLowerCase();
-      api('admin_set_platoon', { id: pm.id, platoon: pl }).then((d) => {
-        if (d && d.success) toast(`Updated ${pm.name} -> ${pl || 'Unassigned'}`);
+      api('admin_set_platoon', { id: pm.id, platoon: pl, semester: gradeSem, ay: gradeAy }).then((d) => {
+        if (d && d.success) toast(`Updated ${pm.name} (${gradeSem} Sem) -> ${pl || 'Unassigned'}`);
       }).catch(() => {});
     }
     updatePlatoonFilter();
@@ -1680,6 +1875,17 @@ function renderGrades() {
     } else {
       gradeRows[i][f] = inp.value;
     }
+  });
+  tbody.querySelectorAll('[data-f="name"]').forEach(inp => inp.onchange = async () => {
+    const i = +inp.dataset.gi;
+    const newName = cleanName(inp.value);
+    const cid = gradeRows[i] && gradeRows[i].cadet_id;
+    if (!newName || !cid) return;
+    gradeRows[i].name = newName;
+    const { error } = await sb.from('cadets').update({ name: newName }).eq('id', cid);
+    if (error) return toast('Name sync failed: ' + error.message, false);
+    await loadPeople();
+    toast('Updated name across both semesters & attendance!');
   });
   tbody.querySelectorAll('[data-ak]').forEach(cb => cb.onchange = () => {
     const i = +cb.dataset.gi, k = +cb.dataset.ak;
