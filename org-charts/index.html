@@ -41,12 +41,12 @@
   .org-row { position:relative; width:100%; min-height:170px; }
   .org-node { position:absolute; top:0; transform:translateX(-50%); background:rgba(13,49,24,.92); border:2px solid var(--line); border-radius:10px; padding:5px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:5px; }
   .org-node.cmd { border-color:var(--gold); background:linear-gradient(180deg, rgba(246,201,69,.16), rgba(13,49,24,.95)); }
-  .org-node.vacant { border-style:dashed; opacity:.82; }
+  .org-node.vacant { border-style:dashed; opacity:.82; padding:3px; gap:0; }
   .org-node.has-photo { cursor:pointer; }
   .org-node.has-photo:hover { border-color:var(--gold); }
   .org-node.img-only { padding:3px; gap:0; }
   .avatar-box { width:100%; aspect-ratio:3 / 4; border-radius:6px; background:rgba(0,0,0,.28); display:flex; align-items:center; justify-content:center; overflow:hidden; }
-  .avatar-box.blank { border:1px solid var(--line); background:rgba(255,255,255,.05); }
+  .avatar-box.blank { border:1px solid var(--line); background:rgba(255,255,255,.05); flex-direction:column; gap:6px; padding:8px; }
   .avatar-box img { width:100%; height:100%; object-fit:contain; display:block; }
   .org-node b { color:#fff; font-size:.76rem; line-height:1.2; word-break:break-word; }
   .org-node .vac-lbl { color:var(--muted); font-style:italic; font-weight:700; font-size:.78rem; }
@@ -222,12 +222,14 @@ function renderChart(elId, rows, cardWidthPct, savedNodes) {
       const imgOnly = hasPhoto && hasLabel;
       const pic = hasPhoto
         ? '<div class="avatar-box"><img src="' + esc(n.photo_url) + '" alt="' + esc(fullName || slot.role) + '" onload="layoutOrgRows()"></div>'
-        : '<div class="avatar-box blank" aria-hidden="true"></div>';
+        : '<div class="avatar-box blank">' +
+            (vacant ? '<span class="vac-lbl">Vacant</span><small>' + esc(slot.role) + '</small>' : '') +
+          '</div>';
       return '<div class="org-node' + (slot.top ? ' cmd' : '') + (vacant ? ' vacant' : '') + (hasPhoto ? ' has-photo' : '') + (imgOnly ? ' img-only' : '') + '" ' +
         'style="left:' + slot.pct + '%;width:' + cardWidthPct + '%" ' +
         (hasPhoto ? 'data-photo="' + esc(n.photo_url) + '" data-title="' + esc(fullName) + '" data-pos="' + esc(slot.role) + '"' : '') + '>' +
         pic +
-        (imgOnly ? '' : (vacant ? '<span class="vac-lbl">Vacant</span>' : '<b>' + esc(fullName) + '</b>') + '<small>' + esc(slot.role) + '</small>') +
+        (imgOnly || vacant ? '' : '<b>' + esc(fullName) + '</b><small>' + esc(slot.role) + '</small>') +
         '</div>';
     }).join('') +
     '</div>'
