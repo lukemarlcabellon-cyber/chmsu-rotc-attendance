@@ -213,7 +213,7 @@ begin
     return jsonb_build_object('success', false, 'code', 'UNAUTHORIZED', 'message', 'Wrong password.');
   end if;
   delete from private_secrets.scanner_sessions where expires_at < now();
-  v_tok := encode(gen_random_bytes(24), 'hex');
+  v_tok := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
   insert into private_secrets.scanner_sessions(token, expires_at) values (v_tok, now() + interval '6 hours');
   return jsonb_build_object('success', true, 'code', 'OK', 'token', v_tok);
 end;

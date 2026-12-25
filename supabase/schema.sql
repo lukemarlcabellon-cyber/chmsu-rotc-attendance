@@ -4,7 +4,7 @@
 create table if not exists public.cadets (
   id text primary key,
   name text not null,
-  platoon text not null default '',
+  qr_value text not null default '',
   updated_at timestamptz not null default now()
 );
 
