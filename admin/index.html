@@ -1756,7 +1756,10 @@ sb.auth.onAuthStateChange((ev, session) => {
     $('resetNewPw').focus();
     return;
   }
-  if (!recoveryActive && session && $('app').hidden) enterAdmin(session);
+  if (!recoveryActive && session) {
+    if (session.access_token) accessToken = session.access_token;
+    if ($('app').hidden) enterAdmin(session);
+  }
 });
 sb.auth.getSession().then(({ data }) => { if (!recoveryActive && data && data.session && !API_URL.startsWith('PASTE_')) enterAdmin(data.session); });
 
@@ -2399,6 +2402,8 @@ if ($('gGenSheet')) $('gGenSheet').onclick = async () => {
   btn.textContent = 'Generating Google Sheet...';
   if (link) link.style.display = 'none';
   try {
+    const { data: sess } = await sb.auth.getSession();
+    if (sess && sess.session && sess.session.access_token) accessToken = sess.session.access_token;
     const d = await api('admin_generate_gsheet', {
       semester: gradeSem,
       ay: ($('gAy').value || '2026-2027').trim(),
