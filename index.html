@@ -24,11 +24,14 @@
   .hero p { margin:0; color:var(--muted); max-width:52rem; }
   .hero-acts { display:flex; gap:10px; flex-wrap:wrap; margin-top:4px; }
   .btn-cta { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:10px 20px; border-radius:var(--r-sm); font-weight:800; text-decoration:none;
-             background:var(--gold); color:var(--ink-dark); border:2px solid var(--gold); transition:background-color .15s, border-color .15s; }
+             background:var(--gold); color:var(--ink-dark); border:2px solid var(--gold); transition:background-color .15s, border-color .15s, transform .1s; -webkit-tap-highlight-color:transparent; }
   .btn-ghost { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:10px 18px; border-radius:var(--r-sm); font-weight:700; text-decoration:none;
-               color:#fff; border:1.5px solid var(--line-strong); background:rgba(255,255,255,.06); transition:border-color .15s, background-color .15s; }
+               color:#fff; border:1.5px solid var(--line-strong); background:rgba(255,255,255,.06); transition:border-color .15s, background-color .15s, transform .1s; -webkit-tap-highlight-color:transparent; }
   .btn-cta:hover { background:var(--gold-hover); border-color:var(--gold-hover); }
   .btn-ghost:hover { border-color:var(--gold); background:rgba(255,255,255,.11); }
+  .btn-cta:active { transform:scale(.98); background:var(--gold-hover); }
+  .btn-ghost:active { transform:scale(.98); border-color:var(--gold); background:rgba(246,201,69,.18); }
+  .btn-cta:focus-visible, .btn-ghost:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 
   .mv-grid { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); margin-top:8px; }
   @media (min-width:860px) { .mv-grid { grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr); align-items:start; } }
@@ -80,14 +83,17 @@
   .faq details p { margin:8px 0 6px; color:var(--muted); font-size:.94rem; }
 
   @media (max-width:600px) {
-    .hero, .act-sec { padding:16px 14px; border-radius:var(--r); gap:12px; }
-    .hero-badge { font-size:.66rem; letter-spacing:.04em; line-height:1.35; padding:5px 10px; border-radius:10px; }
-    .hero h1 { font-size:clamp(1.48rem,6.2vw,2rem); line-height:1.1; margin-bottom:2px; }
-    .hero p { font-size:.93rem; line-height:1.48; }
-    .hero-acts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:2px; }
+    .shell { padding-top:10px; }
+    .hero { background:none; border:0; box-shadow:none; padding:2px 0 0; border-radius:0; gap:10px; }
+    .hero-badge { font-size:.66rem; letter-spacing:.06em; padding:4px 10px; border-radius:99px; white-space:nowrap; }
+    .hero h1 { font-size:clamp(1.6rem,6.6vw,2.1rem); line-height:1.08; margin-bottom:0; }
+    .hero p { font-size:.94rem; line-height:1.45; }
+    .hero-acts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:2px; align-items:stretch; }
     .hero-acts .btn-cta { grid-column:1 / -1; width:100%; }
-    .hero-acts .btn-ghost { width:100%; padding:8px 10px; font-size:.86rem; text-align:center; }
+    .hero-acts .btn-ghost { width:100%; height:100%; min-height:48px; padding:8px 10px; font-size:.86rem; text-align:center; }
+    .mv-grid { margin-top:4px; gap:10px; }
     .mv-card { padding:14px; }
+    .act-sec { margin-top:20px; padding:16px 14px; border-radius:var(--r); }
     .mini-card { grid-template-columns:104px minmax(0,1fr); gap:10px; }
     .mini-img { width:104px; }
   }
@@ -109,9 +115,9 @@
 </header>
 <div class="shell">
   <section class="hero" aria-label="Unit overview">
-    <span class="hero-badge">Magisterium et Excellentia · Carlos Hilado Memorial State University</span>
-    <h1>Carlos Hilado Memorial State University ROTC Unit</h1>
-    <p>Official digital portal of the CHMSU Reserve Officers' Training Corps Unit in Talisay City, Negros Occidental. Stay updated on unit announcements, check platoon designations, view our leadership charts, and access your Cadet QR ID.</p>
+    <span class="hero-badge">Magisterium et Excellentia</span>
+    <h1>CHMSU ROTC Unit</h1>
+    <p>Get your Cadet QR ID, check your platoon and see unit updates.</p>
     <div class="hero-acts">
       <a class="btn-cta" href="/qr-id/">Get Cadet QR ID</a>
       <a class="btn-ghost" href="/platoons/">Designated Platoons</a>
@@ -194,7 +200,7 @@
   </section>
 
   <footer>
-    <div><b>CHMSU ROTC Unit</b> · Talisay City, Negros Occidental</div>
+    <div><b>Carlos Hilado Memorial State University ROTC Unit</b> · Talisay City, Negros Occidental</div>
     <div class="f-links">
       <a href="/">Home</a>
       <a href="/qr-id/">QR ID</a>
