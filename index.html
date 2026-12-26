@@ -80,9 +80,13 @@
   .faq details p { margin:8px 0 6px; color:var(--muted); font-size:.94rem; }
 
   @media (max-width:600px) {
-    .hero, .act-sec { padding:18px 14px; border-radius:var(--r); }
-    .hero-badge { font-size:.68rem; }
-    .hero-acts a { width:100%; }
+    .hero, .act-sec { padding:16px 14px; border-radius:var(--r); gap:12px; }
+    .hero-badge { font-size:.66rem; letter-spacing:.04em; line-height:1.35; padding:5px 10px; border-radius:10px; }
+    .hero h1 { font-size:clamp(1.48rem,6.2vw,2rem); line-height:1.1; margin-bottom:2px; }
+    .hero p { font-size:.93rem; line-height:1.48; }
+    .hero-acts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:2px; }
+    .hero-acts .btn-cta { grid-column:1 / -1; width:100%; }
+    .hero-acts .btn-ghost { width:100%; padding:8px 10px; font-size:.86rem; text-align:center; }
     .mv-card { padding:14px; }
     .mini-card { grid-template-columns:104px minmax(0,1fr); gap:10px; }
     .mini-img { width:104px; }
