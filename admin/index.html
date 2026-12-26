@@ -201,7 +201,6 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
     <button type="button" class="adm-nav-btn adm-nav-sub" data-nav-tab="cag" data-nav-sub="grades">&bull; Roster, QR &amp; Grades</button>
     <button type="button" class="adm-nav-btn adm-nav-sub" data-nav-tab="cag" data-nav-sub="platoons">&bull; Designated Platoons</button>
     <button type="button" class="adm-nav-btn" data-nav-tab="site">Unit Site (Activities &amp; Org)</button>
-    <button type="button" class="adm-nav-btn" data-nav-tab="hybrid">Database &amp; Sync</button>
     <div class="adm-drawer-sep"></div>
     <a class="btn" href="/scanner/" style="text-align:left;padding:10px 12px;font-size:.88rem">Open Scanner</a>
     <button type="button" id="admDrawerRefresh" class="adm-nav-btn" style="font-size:.88rem">Refresh Data</button>
@@ -435,23 +434,6 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
         </div>
         <p class="hint" style="margin:0 0 12px">Assign rank, name, and photo for each position (or clear to show as Vacant) for <b>/org-charts/</b>.</p>
         <div id="orgEdList"></div>
-      </div>
-    </div>
-
-    <!-- ===== TAB: DATABASE & SYNC ===== -->
-    <div id="tab-hybrid" class="tab-pane" hidden>
-      <div class="panel">
-        <h2>Hybrid Storage (Google Sheets + Cloud Database)</h2>
-        <p class="hint" style="font-size:.95rem;margin-top:4px">
-          <b>Primary Storage:</b> Google Sheets via Apps Script (handles all live scans, roster edits, and offline resilience).<br>
-          <b>Cloud Database:</b> PostgreSQL Mirror (<span id="supaStatusText">Checking...</span>).
-        </p>
-        <div class="row">
-          <button id="btnSupaSync" class="primary">Sync Google Sheet &rarr; Database Now</button>
-        </div>
-        <p class="hint" style="margin-top:12px">
-          Configure your database connection in Google Apps Script &rarr; <b>Project Settings &rarr; Script Properties</b>.
-        </p>
       </div>
     </div>
   </div>
@@ -807,9 +789,10 @@ function setPeople(list, supaFlag) {
   if (missing) notify(missing + ' row(s) in the sheet have no ID yet. Click "Sync sheet".', 'warn');
 }
 function updateSupaUi() {
-  $('dSupa').textContent = supaOk ? 'Connected' : 'Not Set';
-  $('dSupa').style.color = supaOk ? '#86efac' : '#fdba74';
-  $('supaStatusText').textContent = supaOk ? 'Connected (ready to sync)' : 'Not configured yet';
+  if ($('dSupa')) {
+    $('dSupa').textContent = supaOk ? 'Connected' : 'Not Set';
+    $('dSupa').style.color = supaOk ? '#86efac' : '#fdba74';
+  }
 }
 function platoonRank(name) {
   const s = String(name || '').trim();
@@ -1323,13 +1306,6 @@ $('btnPdf').onclick = () => {
   window.print();
 };
 window.addEventListener('afterprint', () => { document.body.classList.remove('printing-report'); $('printReport').innerHTML = ''; });
-$('btnSupaSync').onclick = () => run(async () => {
-  notify('Syncing Google Sheet to Database...', 'warn');
-  const d = await api('admin_sync_supabase');
-  if (!d.success) throw new Error(d.message || 'Database sync failed');
-  supaOk = true; updateSupaUi();
-  notify('Synced ' + d.cadetsSynced + ' cadets and ' + d.attendanceSynced + ' attendance rows to Database.');
-});
 
 // ---------- Unit Site Editor (Platoons & Org Charts with Photo Import) ----------
 const ORG_FIXED_SLOTS = [
