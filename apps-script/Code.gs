@@ -37,7 +37,7 @@ function doPost(e) {
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
-      return json_(adminGenerateGsheet_(body));
+      return json_(adminGenerateGsheet_(body, auth));
     } finally {
       lock.releaseLock();
     }
@@ -122,7 +122,7 @@ function colLetter_(zeroIdx) {
   return s;
 }
 
-function adminGenerateGsheet_(body) {
+function adminGenerateGsheet_(body, auth) {
   const list = Array.isArray(body.rows) ? body.rows : [];
   if (!list.length) {
     return { success: false, code: 'EMPTY', message: 'No cadet grade rows to generate.' };
@@ -263,5 +263,21 @@ function adminGenerateGsheet_(body) {
   }
 
   SpreadsheetApp.flush();
-  return { success: true, code: 'OK', url: ss.getUrl(), id: ss.getId(), name: newName, count: N };
+  try {
+    if (auth && auth.email) copyFile.addEditor(auth.email);
+  } catch (_) {}
+  let xlsxBase64 = '';
+  try {
+    const expRes = UrlFetchApp.fetch(
+      'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx',
+      {
+        headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+        muteHttpExceptions: true
+      }
+    );
+    if (expRes.getResponseCode() === 200) {
+      xlsxBase64 = Utilities.base64Encode(expRes.getBlob().getBytes());
+    }
+  } catch (_) {}
+  return { success: true, code: 'OK', url: ss.getUrl(), id: ss.getId(), name: newName, count: N, xlsxBase64: xlsxBase64 };
 }

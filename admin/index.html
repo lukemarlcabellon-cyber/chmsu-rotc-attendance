@@ -412,6 +412,7 @@ body.printing-report #printReport{display:block!important;padding:10mm;font-fami
                 </label>
                 <button type="button" id="gGenSheet" class="good">Generate Google Sheet</button>
                 <a id="gSheetLink" href="#" target="_blank" rel="noopener" class="btn" style="display:none;text-decoration:none">Open Google Sheet &#8599;</a>
+                <button type="button" id="gDownloadXlsx" class="btn" style="display:none">Download Sheet (.xlsx)</button>
               </div>
               <div class="ge-group">
                 <span class="ge-group-lbl">Roster &amp; QR</span>
@@ -2393,14 +2394,37 @@ if ($('gImportFile')) $('gImportFile').onchange = async (e) => {
   }
 };
 
+let lastSheetXlsx = null;
+if ($('gDownloadXlsx')) $('gDownloadXlsx').onclick = () => {
+  if (!lastSheetXlsx || !lastSheetXlsx.b64) return toast('Generate a Google Sheet first.', false);
+  try {
+    const bin = atob(lastSheetXlsx.b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = lastSheetXlsx.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  } catch (err) {
+    toast('Download failed: ' + (err && err.message || err), false);
+  }
+};
 if ($('gGenSheet')) $('gGenSheet').onclick = async () => {
   if (!gradeRows.length) return toast('No cadet grade rows to generate.', false);
   const btn = $('gGenSheet');
   const link = $('gSheetLink');
+  const dlBtn = $('gDownloadXlsx');
   const prevText = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Generating Google Sheet...';
   if (link) link.style.display = 'none';
+  if (dlBtn) dlBtn.style.display = 'none';
+  lastSheetXlsx = null;
   try {
     const { data: sess } = await sb.auth.getSession();
     if (sess && sess.session && sess.session.access_token) accessToken = sess.session.access_token;
@@ -2416,7 +2440,11 @@ if ($('gGenSheet')) $('gGenSheet').onclick = async () => {
       link.href = d.url;
       link.style.display = 'inline-flex';
     }
-    toast('Google Sheet generated (' + (d.count || gradeRows.length) + ' cadets)! Click Open Google Sheet.');
+    if (d.xlsxBase64 && dlBtn) {
+      lastSheetXlsx = { name: (d.name || 'CHMSU_ROTC_Grades') + '.xlsx', b64: d.xlsxBase64 };
+      dlBtn.style.display = 'inline-flex';
+    }
+    toast('Google Sheet generated (' + (d.count || gradeRows.length) + ' cadets)! Open or download it.');
   } catch (err) {
     toast(err.message || 'Failed to generate Google Sheet', false);
   } finally {
