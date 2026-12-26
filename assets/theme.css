@@ -1,0 +1,303 @@
+/* ==========================================================================
+   CHMSU ROTC Unit — Shared Theme & Design Tokens
+   Visual & usability tokens only. Does not alter canvas QR or print layouts.
+   ========================================================================== */
+
+:root {
+  /* Core ROTC Palette */
+  --bg: #071e10;
+  --bg-deep: #05150b;
+  --card: #0e2e1a;
+  --card-2: #133921;
+  --surface-glass: rgba(14, 46, 26, 0.92);
+
+  /* Borders */
+  --line: #275c3a;
+  --line-strong: #3a7d52;
+
+  /* Ink */
+  --text: #f6f4eb;
+  --muted: #c2d4c6;
+  --ink-dark: #0f2416;
+
+  /* Brand Accents */
+  --gold: #f6c945;
+  --gold-hover: #ffd65e;
+  --orange: #f58220;
+
+  /* Status */
+  --in: #16a34a;
+  --in-dark: #117a37;
+  --out: #2563eb;
+  --out-dark: #1d4ed8;
+  --warn: #d97706;
+  --err: #dc2626;
+
+  /* Typography */
+  --font-display: "Alfa Slab One", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Shape & Elevation */
+  --r: 14px;
+  --r-sm: 10px;
+  --r-lg: 18px;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.28);
+
+  /* Sizing */
+  --tap-min: 44px;
+  --container-max: 1240px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+  background:
+    radial-gradient(1100px 520px at 50% -120px, rgba(246, 201, 69, 0.08), transparent 70%),
+    linear-gradient(180deg, #092615 0%, var(--bg) 45%, var(--bg-deep) 100%);
+  background-color: var(--bg);
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-x: hidden;
+}
+
+/* Focus & Reduced Motion */
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Unit Top Stripe & HQ Banner */
+.stripe {
+  height: 6px;
+  width: 100%;
+  background: linear-gradient(90deg, #07140c 0%, #0a6e38 45%, var(--gold) 82%, var(--orange) 100%);
+  flex-shrink: 0;
+}
+
+.hq {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 16px;
+  text-align: center;
+  background: #f5f2e6;
+  color: var(--ink-dark);
+  border-bottom: 1px solid rgba(15, 36, 22, 0.14);
+}
+
+.hq img {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  flex: none;
+  object-fit: cover;
+  border: 2px solid rgba(15, 36, 22, 0.15);
+}
+
+.hq small {
+  display: block;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  font-size: 0.68rem;
+  color: #2c4c37;
+}
+
+.hq b {
+  display: block;
+  font-size: clamp(0.82rem, 2.2vw, 1.04rem);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.hq span {
+  display: block;
+  font-size: 0.78rem;
+  color: #365741;
+}
+
+@media (max-width: 640px) {
+  .hq {
+    gap: 10px;
+    padding: 8px 10px;
+  }
+  .hq .addr {
+    display: none;
+  }
+  .hq img {
+    width: 40px;
+    height: 40px;
+  }
+  .hq small {
+    font-size: 0.6rem;
+    letter-spacing: 0.22em;
+  }
+}
+
+/* Display Headings (Alfa Slab One strictly for major headings) */
+h1,
+.h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  color: var(--gold);
+  margin: 0;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+
+h1 {
+  font-size: clamp(1.55rem, 4.5vw, 2.35rem);
+}
+
+h2 {
+  font-family: var(--font-sans);
+  font-weight: 800;
+  color: var(--gold);
+  margin: 0 0 8px;
+  line-height: 1.25;
+  font-size: 1.2rem;
+}
+
+/* Interactive Controls (44px+ touch targets, 16px+ inputs) */
+button,
+.btn {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 0.95rem;
+  min-height: var(--tap-min);
+  padding: 10px 16px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:hover,
+.btn:hover {
+  border-color: var(--gold);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+button:active,
+.btn:active {
+  transform: scale(0.985);
+}
+
+button:disabled,
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+button.primary,
+.btn.primary {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--ink-dark);
+}
+
+button.primary:hover,
+.btn.primary:hover {
+  background: var(--gold-hover);
+  border-color: var(--gold-hover);
+}
+
+button.good {
+  background: var(--in);
+  border-color: var(--in);
+  color: #fff;
+}
+
+button.danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  min-height: var(--tap-min);
+  color: var(--text);
+}
+
+/* Status Pill */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--in);
+  color: #fff;
+  vertical-align: middle;
+}
+
+.pill.off {
+  background: var(--err);
+}
+
+/* Main Container */
+.wrap {
+  max-width: var(--container-max);
+  width: 100%;
+  flex: 1;
+  margin: 0 auto;
+  padding: 20px 16px 28px;
+}
+
+@media (min-width: 768px) {
+  .wrap {
+    padding: 24px 24px 36px;
+  }
+}
+
+/* Print Safety: do not override print-specific card/report layouts */
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}
